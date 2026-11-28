@@ -13,7 +13,7 @@ This template is a Reqnroll e2e project for one .NET service. It calls the stack
 
 ## Run the tests
 
-1. Start the stack with `tsqr-deploy/e2e/stack-up.sh`. Export the `BSHIP_ENV` lines it prints.
+1. Start the stack with `tsqr-deploy/e2e/stack-up.sh`. Export the `BISHOP_ENV` lines it prints.
 2. Run `dotnet test --filter Category=e2e`.
 3. Stop the stack with `tsqr-deploy/e2e/stack-down.sh`.
 
