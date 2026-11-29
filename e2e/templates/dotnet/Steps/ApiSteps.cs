@@ -9,15 +9,31 @@ namespace TSQR.__NAME__.E2E.Steps;
 [Binding]
 public sealed class ApiSteps(ScenarioState state)
 {
+    private static readonly SemaphoreSlim AdminSignIn = new(1, 1);
+    private static string? adminToken;
+
     [Given("I am signed in as the admin")]
     public async Task GivenIAmSignedInAsTheAdmin()
     {
-        var body = JsonSerializer.Serialize(new { email = E2EConfig.AdminEmail, password = E2EConfig.AdminPassword });
-        await Send(HttpMethod.Post, "/api/auth/login", body, authorize: false);
-        Assert.True(Response.IsSuccessStatusCode, $"Admin sign-in failed with status {(int)Response.StatusCode}.");
+        await AdminSignIn.WaitAsync();
+        try
+        {
+            if (adminToken is null)
+            {
+                var body = JsonSerializer.Serialize(new { email = E2EConfig.AdminEmail, password = E2EConfig.AdminPassword });
+                await Send(HttpMethod.Post, "/api/auth/login", body, authorize: false);
+                Assert.True(Response.IsSuccessStatusCode, $"Admin sign-in failed with status {(int)Response.StatusCode}.");
 
-        using var json = JsonDocument.Parse(state.Body!);
-        state.AccessToken = json.RootElement.GetProperty("accessToken").GetString();
+                using var json = JsonDocument.Parse(state.Body!);
+                adminToken = json.RootElement.GetProperty("accessToken").GetString();
+            }
+        }
+        finally
+        {
+            AdminSignIn.Release();
+        }
+
+        state.AccessToken = adminToken;
     }
 
     [Given("I am not signed in")]
