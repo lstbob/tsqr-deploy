@@ -109,6 +109,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: ${{ env.SERVICE_DIR }}
+          persist-credentials: false
 
       - name: Check out stack scripts
         uses: actions/checkout@v4
@@ -116,6 +117,7 @@ jobs:
           repository: lstbob/tsqr-deploy
           ref: ${{ inputs.deploy-ref }}
           path: stack/tsqr-deploy
+          persist-credentials: false
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -151,7 +153,7 @@ jobs:
         env:
           PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/e2e-results/results.xml
         run: |
-          cd "${{ inputs.e2e-project || '.' }}"
+          cd "${E2E_PROJECT:-.}"
           npx playwright test --reporter=list,junit --output "$RUNNER_TEMP/e2e-results/playwright"
 
       - name: Collect service logs
