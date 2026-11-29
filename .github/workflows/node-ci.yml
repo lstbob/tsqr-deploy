@@ -23,6 +23,21 @@ on:
         required: false
         type: boolean
         default: false
+      e2e:
+        description: Run the own e2e suite of the calling repository against a fresh isolated stack.
+        required: false
+        type: boolean
+        default: false
+      e2e-project:
+        description: E2E test project path (.NET) or Playwright directory (Node).
+        required: false
+        type: string
+        default: ""
+      deploy-ref:
+        description: Ref of tsqr-deploy that provides the e2e stack scripts.
+        required: false
+        type: string
+        default: develop
 
 permissions:
   contents: read
@@ -77,3 +92,98 @@ jobs:
         run: |
           docker push "ghcr.io/${{ github.repository }}:${GITHUB_SHA}"
           docker push "ghcr.io/${{ github.repository }}:${{ github.event.repository.default_branch }}"
+
+  e2e:
+    needs: build-test
+    if: inputs.e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      BISHOP_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      SERVICE_DIR: stack/${{ github.event.repository.name }}
+      E2E_PROJECT: ${{ inputs.e2e-project }}
+    steps:
+      - name: Check out service
+        uses: actions/checkout@v4
+        with:
+          path: ${{ env.SERVICE_DIR }}
+          persist-credentials: false
+
+      - name: Check out stack scripts
+        uses: actions/checkout@v4
+        with:
+          repository: lstbob/tsqr-deploy
+          ref: ${{ inputs.deploy-ref }}
+          path: stack/tsqr-deploy
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ${{ env.SERVICE_DIR }}/package-lock.json
+
+      - name: Prepare stack
+        env:
+          E2E_UI: "1"
+        run: |
+          stack/tsqr-deploy/e2e/ci-prepare.sh stack "$RUNNER_TEMP/ci-stack.env"
+          echo "BISHOP_DEPLOY_ENV=$RUNNER_TEMP/ci-stack.env" >> "$GITHUB_ENV"
+
+      - name: Start stack
+        env:
+          E2E_UI: "1"
+        run: |
+          stack/tsqr-deploy/e2e/stack-up.sh > "$RUNNER_TEMP/stack-up.out"
+          grep '^BISHOP_ENV ' "$RUNNER_TEMP/stack-up.out" | sed 's/^BISHOP_ENV //' >> "$GITHUB_ENV"
+
+      - name: Install
+        working-directory: ${{ env.SERVICE_DIR }}
+        run: npm ci
+
+      - name: Install browser
+        working-directory: ${{ env.SERVICE_DIR }}
+        run: npx playwright install --with-deps chromium
+
+      - name: Run e2e tests
+        working-directory: ${{ env.SERVICE_DIR }}
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/e2e-results/results.xml
+        run: |
+          cd "${E2E_PROJECT:-.}"
+          npx playwright test --reporter=list,junit --output "$RUNNER_TEMP/e2e-results/playwright"
+
+      - name: Collect service logs
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e-logs"
+          if [ -n "${BISHOP_COMPOSE_PROJECT:-}" ]; then
+            docker compose -p "$BISHOP_COMPOSE_PROJECT" \
+              -f stack/tsqr-deploy/docker-compose.yml \
+              -f stack/tsqr-deploy/e2e/compose.e2e.yml \
+              --env-file "$BISHOP_DEPLOY_ENV" \
+              logs --no-color > "$RUNNER_TEMP/e2e-logs/service-logs.txt" 2>&1 || true
+          fi
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: ${{ runner.temp }}/e2e-results
+          if-no-files-found: ignore
+
+      - name: Upload service logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-service-logs
+          path: ${{ runner.temp }}/e2e-logs
+          if-no-files-found: ignore
+
+      - name: Stop stack
+        if: always()
+        run: stack/tsqr-deploy/e2e/stack-down.sh

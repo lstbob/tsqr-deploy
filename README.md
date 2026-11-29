@@ -173,6 +173,8 @@ Set `BISHOP_DEPLOY_ENV` to use another `.env` file. The default is `.env` in thi
 
 To add e2e tests to a .NET service, copy `e2e/templates/dotnet/` and follow its `README.md`.
 
+To run the e2e tests in the shared CI workflows, see `e2e/README.md`.
+
 ## Stopping
 
 ```bash
