@@ -17,6 +17,21 @@ on:
         required: false
         type: boolean
         default: false
+      e2e:
+        description: Run the own e2e suite of the calling repository against a fresh isolated stack.
+        required: false
+        type: boolean
+        default: false
+      e2e-project:
+        description: E2E test project path (.NET) or Playwright directory (Node).
+        required: false
+        type: string
+        default: ""
+      deploy-ref:
+        description: Ref of tsqr-deploy that provides the e2e stack scripts.
+        required: false
+        type: string
+        default: develop
 
 permissions:
   contents: read
@@ -78,7 +93,14 @@ jobs:
         run: dotnet build "${{ inputs.solution }}" -c Release --no-restore
 
       - name: Test
-        run: dotnet test "${{ inputs.solution }}" -c Release --no-build --no-restore
+        env:
+          E2E_ENABLED: ${{ inputs.e2e }}
+        run: |
+          args=(-c Release --no-build --no-restore)
+          if [ "$E2E_ENABLED" = "true" ]; then
+            args+=(--filter "Category!=e2e")
+          fi
+          dotnet test "${{ inputs.solution }}" "${args[@]}"
 
       - name: Build Docker image
         if: inputs.dockerfile != ''
@@ -103,3 +125,98 @@ jobs:
         run: |
           docker push "ghcr.io/${{ github.repository }}:${GITHUB_SHA}"
           docker push "ghcr.io/${{ github.repository }}:${{ github.event.repository.default_branch }}"
+
+  e2e:
+    needs: build-test
+    if: inputs.e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      BISHOP_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      SERVICE_DIR: stack/${{ github.event.repository.name }}
+      E2E_PROJECT: ${{ inputs.e2e-project }}
+    steps:
+      - name: Require e2e project
+        run: |
+          if [ -z "$E2E_PROJECT" ]; then
+            echo "Input e2e-project is required when e2e is true." >&2
+            exit 1
+          fi
+
+      - name: Check out service
+        uses: actions/checkout@v4
+        with:
+          path: ${{ env.SERVICE_DIR }}
+
+      - name: Check out stack scripts
+        uses: actions/checkout@v4
+        with:
+          repository: lstbob/tsqr-deploy
+          ref: ${{ inputs.deploy-ref }}
+          path: stack/tsqr-deploy
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Prepare stack
+        run: |
+          stack/tsqr-deploy/e2e/ci-prepare.sh stack "$RUNNER_TEMP/ci-stack.env"
+          echo "BISHOP_DEPLOY_ENV=$RUNNER_TEMP/ci-stack.env" >> "$GITHUB_ENV"
+
+      - name: Start stack
+        run: |
+          stack/tsqr-deploy/e2e/stack-up.sh > "$RUNNER_TEMP/stack-up.out"
+          grep '^BISHOP_ENV ' "$RUNNER_TEMP/stack-up.out" | sed 's/^BISHOP_ENV //' >> "$GITHUB_ENV"
+
+      - name: Run e2e tests
+        working-directory: ${{ env.SERVICE_DIR }}
+        run: |
+          printf '%s\n' \
+            '<?xml version="1.0" encoding="utf-8"?>' \
+            '<configuration>' \
+            '  <packageSources>' \
+            '    <clear />' \
+            '    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />' \
+            '  </packageSources>' \
+            '</configuration>' > "$RUNNER_TEMP/e2e-nuget.config"
+          dotnet restore "${{ inputs.e2e-project }}" --configfile "$RUNNER_TEMP/e2e-nuget.config"
+          dotnet test "${{ inputs.e2e-project }}" -c Release --no-restore \
+            --filter "Category=e2e" \
+            --logger "trx;LogFileName=e2e.trx" \
+            --results-directory "$RUNNER_TEMP/e2e-results"
+
+      - name: Collect service logs
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e-logs"
+          if [ -n "${BISHOP_COMPOSE_PROJECT:-}" ]; then
+            docker compose -p "$BISHOP_COMPOSE_PROJECT" \
+              -f stack/tsqr-deploy/docker-compose.yml \
+              -f stack/tsqr-deploy/e2e/compose.e2e.yml \
+              --env-file "$BISHOP_DEPLOY_ENV" \
+              logs --no-color > "$RUNNER_TEMP/e2e-logs/service-logs.txt" 2>&1 || true
+          fi
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: ${{ runner.temp }}/e2e-results
+          if-no-files-found: ignore
+
+      - name: Upload service logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-service-logs
+          path: ${{ runner.temp }}/e2e-logs
+          if-no-files-found: ignore
+
+      - name: Stop stack
+        if: always()
+        run: stack/tsqr-deploy/e2e/stack-down.sh

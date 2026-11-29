@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ "$#" -ne 2 ]; then
+  echo "usage: ci-prepare.sh <stack-dir> <env-file>" >&2
+  exit 2
+fi
+
+STACK_DIR="$1"
+ENV_FILE="$2"
+TEMPLATE="$STACK_DIR/tsqr-deploy/.env.example"
+
+if [ ! -f "$TEMPLATE" ]; then
+  echo "ci-prepare: no .env.example at $TEMPLATE" >&2
+  exit 1
+fi
+
+REPOS=(tsqr-common tsqr-autheo tsqr-identity tsqr-tool-lib tsqr-support tsqr-soup-kitchen tsqr-communities tsqr-learning tsqr-gateway)
+if [ "${E2E_UI:-}" = "1" ]; then
+  REPOS+=(tsqr-ui)
+fi
+
+for repo in "${REPOS[@]}"; do
+  if [ ! -d "$STACK_DIR/$repo" ]; then
+    git clone --depth 1 --branch develop "https://github.com/lstbob/$repo.git" "$STACK_DIR/$repo" >&2
+  fi
+done
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$WORK/jwt-private.pem" 2>/dev/null
+openssl rsa -in "$WORK/jwt-private.pem" -pubout -out "$WORK/jwt-public.pem" 2>/dev/null
+
+DB_PASSWORD="$(openssl rand -hex 16)"
+INTERNAL_KEY="$(openssl rand -hex 32)"
+PRIVATE_B64="$(base64 -w0 "$WORK/jwt-private.pem")"
+PUBLIC_B64="$(base64 -w0 "$WORK/jwt-public.pem")"
+
+umask 077
+sed \
+  -e "s|CHANGE_ME_strong_db_password|$DB_PASSWORD|g" \
+  -e "s|^JWT_PRIVATE_KEY_BASE64=.*|JWT_PRIVATE_KEY_BASE64=$PRIVATE_B64|" \
+  -e "s|^JWT_PUBLIC_KEY_BASE64=.*|JWT_PUBLIC_KEY_BASE64=$PUBLIC_B64|" \
+  -e "s|^INTERNAL_API_KEY=.*|INTERNAL_API_KEY=$INTERNAL_KEY|" \
+  -e "s|^GITHUB_PACKAGES_TOKEN=.*|GITHUB_PACKAGES_TOKEN=unused|" \
+  "$TEMPLATE" > "$ENV_FILE"
+chmod 600 "$ENV_FILE"
