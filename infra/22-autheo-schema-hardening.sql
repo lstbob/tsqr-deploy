@@ -8,7 +8,7 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1
           FROM pg_constraint
-         WHERE conname = 'CK_Users_RoleName'
+         WHERE LOWER(conname) = 'ck_users_rolename'
            AND conrelid = 'Users'::regclass
     ) THEN
         ALTER TABLE Users
