@@ -1,0 +1,27 @@
+services:
+  postgres:
+    container_name: !reset null
+    ports: !reset []
+  tool-lib:
+    container_name: !reset null
+  autheo:
+    container_name: !reset null
+  identity:
+    container_name: !reset null
+  support:
+    container_name: !reset null
+  gateway:
+    container_name: !reset null
+    ports: !override ["127.0.0.1::8080"]
+  ui:
+    container_name: !reset null
+    ports: !override ["127.0.0.1::3000"]
+  soup-kitchen:
+    container_name: !reset null
+  communities:
+    container_name: !reset null
+  learning:
+    container_name: !reset null
+  support-ui:
+    container_name: !reset null
+    ports: !reset []
