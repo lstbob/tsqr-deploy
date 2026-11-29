@@ -2,6 +2,8 @@ services:
   postgres:
     container_name: !reset null
     ports: !reset []
+    volumes:
+      - ./e2e/seed/90-e2e-admin-member.sql:/docker-entrypoint-initdb.d/90-e2e-admin-member.sql:ro
   tool-lib:
     container_name: !reset null
   autheo:
