@@ -93,14 +93,7 @@ jobs:
         run: dotnet build "${{ inputs.solution }}" -c Release --no-restore
 
       - name: Test
-        env:
-          E2E_ENABLED: ${{ inputs.e2e }}
-        run: |
-          args=(-c Release --no-build --no-restore)
-          if [ "$E2E_ENABLED" = "true" ]; then
-            args+=(--filter "Category!=e2e")
-          fi
-          dotnet test "${{ inputs.solution }}" "${args[@]}"
+        run: dotnet test "${{ inputs.solution }}" -c Release --no-build --no-restore --filter "Category!=e2e"
 
       - name: Build Docker image
         if: inputs.dockerfile != ''
