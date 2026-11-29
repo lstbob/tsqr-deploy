@@ -148,6 +148,31 @@ These scripts only add missing columns, constraints and tables, replace the
 old non-unique geography indexes with unique ones, and seed missing default
 policies; they never drop data and can be run more than once.
 
+## End-to-end stack
+
+The scripts in `e2e/` start the full stack for an end-to-end (e2e) test run. Each service runs its own e2e tests against this stack.
+
+1. Run `BISHOP_RUN_ID=<id> e2e/stack-up.sh`. The script builds and starts the services with Docker Compose. It uses ephemeral ports and no container names.
+2. Read the lines that start with `BISHOP_ENV`. Export each `NAME=value` pair as an environment variable.
+3. Run the e2e tests of the service.
+4. Run `e2e/stack-down.sh`. It removes the containers and volumes, and it never fails.
+
+The script prints these lines:
+
+| Line | Meaning |
+|---|---|
+| `BISHOP_ENV TSQR_BASE_URL=...` | Gateway URL |
+| `BISHOP_ENV TSQR_UI_URL=...` | UI URL. Printed only when `E2E_UI=1` or `BISHOP_GATE=e2e-ui` |
+| `BISHOP_ENV BISHOP_COMPOSE_PROJECT=...` | Compose project name for `stack-down.sh` |
+| `BISHOP_ENV BISHOP_DEPLOY_DIR=...` | Folder of this repo |
+| `BISHOP_ENV BISHOP_DEPLOY_ENV=...` | The `.env` file in use |
+
+Set `BISHOP_DEPLOY_ENV` to use another `.env` file. The default is `.env` in this repo. Set `BISHOP_RUN_DIR` to the folder that holds the service repos. The default is the parent folder of this repo.
+
+`e2e/run-checks.sh` runs the own checks of this repo (`e2e/checks/*.sh`). It needs `TSQR_BASE_URL`.
+
+To add e2e tests to a .NET service, copy `e2e/templates/dotnet/` and follow its `README.md`.
+
 ## Stopping
 
 ```bash
