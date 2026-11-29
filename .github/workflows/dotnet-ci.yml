@@ -56,6 +56,15 @@ jobs:
       - name: Link TSQR.Common for project references
         run: ln -s "$GITHUB_WORKSPACE/.tsqr-common" "$GITHUB_WORKSPACE/../tsqr-common"
 
+      - name: Check out tsqr-deploy
+        uses: actions/checkout@v4
+        with:
+          repository: lstbob/tsqr-deploy
+          path: .tsqr-deploy
+
+      - name: Link tsqr-deploy for the integration tests
+        run: ln -s "$GITHUB_WORKSPACE/.tsqr-deploy" "$GITHUB_WORKSPACE/../tsqr-deploy"
+
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
@@ -93,6 +102,8 @@ jobs:
         run: dotnet build "${{ inputs.solution }}" -c Release --no-restore
 
       - name: Test
+        env:
+          TSQR_DEPLOY_INFRA_DIR: ${{ github.workspace }}/.tsqr-deploy/infra
         run: dotnet test "${{ inputs.solution }}" -c Release --no-build --no-restore --filter "Category!=e2e"
 
       - name: Build Docker image
