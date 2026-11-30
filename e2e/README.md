@@ -13,6 +13,8 @@ These scripts start an isolated stack for an end-to-end (e2e) test run. Each ser
 
 Each `BISHOP_ENV NAME=value` line that `stack-up.sh` prints gives one environment variable, for example `TSQR_BASE_URL`. See the section "End-to-end stack" in `../README.md` for the full list.
 
+`stack-up.sh` creates the e2e admin for each run with a random password. It prints `TSQR_ADMIN_EMAIL` and `TSQR_ADMIN_PASSWORD` as `BISHOP_ENV` lines. In GitHub Actions the password is masked. The tests read both variables; the template has no default password.
+
 ## Use from the shared CI workflows
 
 The workflows `dotnet-ci.yml` and `node-ci.yml` have an optional `e2e` job. The job needs the `build-test` job. It runs only if the caller sets `e2e: true`.
