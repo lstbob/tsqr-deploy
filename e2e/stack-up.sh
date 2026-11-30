@@ -44,6 +44,14 @@ fail() {
   exit 1
 }
 
+ADMIN_EMAIL="${TSQR_ADMIN_EMAIL:-admin@townssquare.local}"
+ADMIN_PASSWORD="$(openssl rand -base64 18 | tr -d '/+=')Aa1!"
+ADMIN_HASH="$(python3 "$DEPLOY/scripts/hash-password.py" "$ADMIN_PASSWORD")"
+if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+  echo "::add-mask::$ADMIN_PASSWORD" >&2
+fi
+export TSQR_ADMIN_EMAIL="$ADMIN_EMAIL" TSQR_ADMIN_PASSWORD_HASH="$ADMIN_HASH"
+
 "${DC[@]}" up -d --build --wait --wait-timeout 900 "${SERVICES[@]}" >&2 || fail "docker compose up failed"
 
 PORT="$("${DC[@]}" port gateway 8080 | sed 's/.*://')"
@@ -69,6 +77,8 @@ done
 [ "$healthy" = "1" ] || fail "/api/auth/health not ready after 60 s"
 
 echo "BISHOP_ENV TSQR_BASE_URL=http://127.0.0.1:$PORT"
+echo "BISHOP_ENV TSQR_ADMIN_EMAIL=$ADMIN_EMAIL"
+echo "BISHOP_ENV TSQR_ADMIN_PASSWORD=$ADMIN_PASSWORD"
 if [ "$WITH_UI" = "1" ]; then
   echo "BISHOP_ENV TSQR_UI_URL=http://127.0.0.1:$UI_PORT"
   echo "BISHOP_ENV TSQR_SUPPORT_UI_URL=http://127.0.0.1:$SUPPORT_UI_PORT"

@@ -85,7 +85,7 @@ repository's default branch for services that opt in with `push-image: true`.
 | URL | What |
 |-----|------|
 | http://localhost:5000 | **Landing page** — public marketing portal |
-| http://localhost:5000/login | Login page (admin@townssquare.local / ChangeMe!123) |
+| http://localhost:5000/login | Login page (the admin from `TSQR_ADMIN_EMAIL`; see "Default admin account") |
 | http://localhost:5000/portal | **Portal hub** — authenticated tool library management |
 | http://localhost:5000/api/auth/health | Autheo health check |
 | http://localhost:4200 | **Support Portal** — tickets, uptime, contact (standalone) |
@@ -93,11 +93,13 @@ repository's default branch for services that opt in with `push-image: true`.
 
 ## Default admin account
 
-- Email: `admin@townssquare.local`
-- Password: `ChangeMe!123`
-- Role: `Admin`
+The base scripts seed an admin user only when `TSQR_ADMIN_PASSWORD_HASH` is set in `.env`.
 
-**Rotate this password after first login** via the portal's change-password feature.
+1. Run `python3 scripts/hash-password.py` and type a password.
+2. Put the printed hash into `TSQR_ADMIN_PASSWORD_HASH` in `.env`. To use another email, set `TSQR_ADMIN_EMAIL` too.
+3. Start with an empty database volume. The seed runs only on the first start.
+
+Note: an existing database keeps its users. To change the password of an existing admin, update `Users.PasswordHash` in `tsqr_autheo` with a new hash.
 
 ## Upgrading an existing database volume
 
