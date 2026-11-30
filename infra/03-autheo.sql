@@ -52,16 +52,3 @@ CREATE TABLE IF NOT EXISTS PasswordResetTokens (
 
 CREATE INDEX IF NOT EXISTS IX_PasswordResetTokens_TokenHash ON PasswordResetTokens(TokenHash);
 CREATE INDEX IF NOT EXISTS IX_PasswordResetTokens_UserId ON PasswordResetTokens(UserId);
-
--- Seed: admin user. Password = "ChangeMe!123" (Pbkdf2, 100k iter, HMACSHA256).
--- Format: "{iterations}.{salt-base64}.{hash-base64}". Regenerate via autheo's
--- IPasswordHasher.Hash if you want to rotate. The default is intentionally
--- documented here so first-boot login is possible.
-INSERT INTO Users (Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmailConfirmed, CreatedAt, UpdatedAt, LastLoginAt) VALUES
-    ('11111111-1111-1111-1111-111111111111',
-     'admin@townssquare.local',
-     '100000.hCQNMKy8aIzNgAxbSJf7qg==.TEvPJnH5wCOZD4ICfOPPCLfbmTl+ND4vGYNGMLf1OsU=',
-     'Platform Administrator',
-     'Admin',
-     TRUE, TRUE, now(), now(), NULL)
-ON CONFLICT (Email) DO NOTHING;

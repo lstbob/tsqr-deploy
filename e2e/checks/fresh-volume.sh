@@ -4,7 +4,7 @@ set -uo pipefail
 BASE="${TSQR_BASE_URL:?TSQR_BASE_URL is not set}"
 BASE="${BASE%/}"
 EMAIL="${TSQR_ADMIN_EMAIL:-admin@townssquare.local}"
-PASSWORD="${TSQR_ADMIN_PASSWORD:-ChangeMe!123}"
+PASSWORD="${TSQR_ADMIN_PASSWORD:?TSQR_ADMIN_PASSWORD is not set}"
 
 status="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/auth/health")"
 if [ "$status" != "200" ]; then
