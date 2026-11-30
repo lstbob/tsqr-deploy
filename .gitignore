@@ -3,3 +3,6 @@
 .env.*
 !.env.example
 __pycache__/
+
+# Reqnroll generates these files at build time.
+*.feature.cs
