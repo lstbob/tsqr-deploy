@@ -17,7 +17,7 @@ fi
 
 REPOS=(tsqr-common tsqr-autheo tsqr-identity tsqr-tool-lib tsqr-support tsqr-soup-kitchen tsqr-communities tsqr-learning tsqr-gateway)
 if [ "${E2E_UI:-}" = "1" ]; then
-  REPOS+=(tsqr-ui)
+  REPOS+=(tsqr-ui tsqr-support-ui)
 fi
 
 GIT_AUTH=()

@@ -26,4 +26,4 @@ services:
     container_name: !reset null
   support-ui:
     container_name: !reset null
-    ports: !reset []
+    ports: !override ["127.0.0.1::80"]

@@ -26,7 +26,7 @@ DC=(docker compose -p "$P" -f "$DEPLOY/docker-compose.yml" -f "$SCRIPT_DIR/compo
 
 SERVICES=(postgres autheo identity tool-lib support soup-kitchen communities learning gateway)
 if [ "$WITH_UI" = "1" ]; then
-  SERVICES+=(ui)
+  SERVICES+=(ui support-ui)
 fi
 
 for repo in tsqr-autheo tsqr-identity tsqr-tool-lib tsqr-support tsqr-soup-kitchen tsqr-communities tsqr-learning tsqr-gateway; do
@@ -50,9 +50,12 @@ PORT="$("${DC[@]}" port gateway 8080 | sed 's/.*://')"
 [ -n "$PORT" ] || fail "no gateway port"
 
 UI_PORT=""
+SUPPORT_UI_PORT=""
 if [ "$WITH_UI" = "1" ]; then
   UI_PORT="$("${DC[@]}" port ui 3000 | sed 's/.*://')"
   [ -n "$UI_PORT" ] || fail "no ui port"
+  SUPPORT_UI_PORT="$("${DC[@]}" port support-ui 80 | sed 's/.*://')"
+  [ -n "$SUPPORT_UI_PORT" ] || fail "no support-ui port"
 fi
 
 healthy=0
@@ -68,6 +71,7 @@ done
 echo "BISHOP_ENV TSQR_BASE_URL=http://127.0.0.1:$PORT"
 if [ "$WITH_UI" = "1" ]; then
   echo "BISHOP_ENV TSQR_UI_URL=http://127.0.0.1:$UI_PORT"
+  echo "BISHOP_ENV TSQR_SUPPORT_UI_URL=http://127.0.0.1:$SUPPORT_UI_PORT"
 fi
 echo "BISHOP_ENV BISHOP_COMPOSE_PROJECT=$P"
 echo "BISHOP_ENV BISHOP_DEPLOY_DIR=$DEPLOY"
