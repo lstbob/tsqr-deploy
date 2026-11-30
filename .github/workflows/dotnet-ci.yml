@@ -100,7 +100,7 @@ jobs:
             '</configuration>' > "$RUNNER_TEMP/tsqr-nuget.config"
 
       - name: Restore
-        run: dotnet restore "${{ inputs.solution }}" --configfile "$RUNNER_TEMP/tsqr-nuget.config"
+        run: dotnet restore "${{ inputs.solution }}" --configfile "$RUNNER_TEMP/tsqr-nuget.config" --disable-parallel
 
       - name: Build
         run: dotnet build "${{ inputs.solution }}" -c Release --no-restore
