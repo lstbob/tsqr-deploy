@@ -4,7 +4,7 @@ This template is a Reqnroll e2e project for one .NET service. It calls the stack
 
 ## Copy the template
 
-1. Copy this folder to `tests/TSQR.<Name>.E2E/` in the service repo.
+1. Copy this folder, with its `.gitignore`, to `tests/TSQR.<Name>.E2E/` in the service repo: `cp -r <path to tsqr-deploy>/e2e/templates/dotnet tests/TSQR.<Name>.E2E`. The `.gitignore` keeps the generated `*.feature.cs` files out of git.
 2. Rename `TSQR.__NAME__.E2E.csproj` to `TSQR.<Name>.E2E.csproj`.
 3. In all files, replace `__NAME__` with `<Name>`.
 4. In `Features/Smoke.feature`, replace `__HEALTH_PATH__` with the health path of the service (for example `/api/auth/health`).
@@ -21,4 +21,4 @@ This template is a Reqnroll e2e project for one .NET service. It calls the stack
 
 - Tag each scenario with `@e2e`. Reqnroll turns the tag into `Category=e2e`.
 - The service unit test run uses `--filter Category!=e2e`.
-- `TSQR_BASE_URL` is required. `TSQR_ADMIN_EMAIL` and `TSQR_ADMIN_PASSWORD` are optional.
+- `TSQR_BASE_URL` and `TSQR_ADMIN_PASSWORD` are required. `TSQR_ADMIN_EMAIL` is optional (default `admin@townssquare.local`). `stack-up.sh` prints all three; the password is random for each run.
