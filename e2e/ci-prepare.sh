@@ -20,9 +20,19 @@ if [ "${E2E_UI:-}" = "1" ]; then
   REPOS+=(tsqr-ui)
 fi
 
+GIT_AUTH=()
+if [ -n "${TSQR_REPOS_TOKEN:-}" ]; then
+  BASIC="$(printf 'x-access-token:%s' "$TSQR_REPOS_TOKEN" | base64 -w0)"
+  echo "::add-mask::$BASIC"
+  GIT_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $BASIC")
+fi
+
 for repo in "${REPOS[@]}"; do
   if [ ! -d "$STACK_DIR/$repo" ]; then
-    git clone --depth 1 --branch develop "https://github.com/lstbob/$repo.git" "$STACK_DIR/$repo" >&2
+    if ! git "${GIT_AUTH[@]}" clone --depth 1 --branch develop "https://github.com/lstbob/$repo.git" "$STACK_DIR/$repo" >&2; then
+      echo "ci-prepare: cannot clone lstbob/$repo. If it is private, set the secret TSQR_REPOS_TOKEN and pass it with 'secrets: inherit'." >&2
+      exit 1
+    fi
   fi
 done
 

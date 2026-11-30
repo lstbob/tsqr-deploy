@@ -38,6 +38,10 @@ on:
         required: false
         type: string
         default: develop
+    secrets:
+      TSQR_REPOS_TOKEN:
+        description: Read token for the private tsqr repositories. The e2e job needs it to clone them.
+        required: false
 
 permissions:
   contents: read
@@ -129,6 +133,7 @@ jobs:
       - name: Prepare stack
         env:
           E2E_UI: "1"
+          TSQR_REPOS_TOKEN: ${{ secrets.TSQR_REPOS_TOKEN }}
         run: |
           stack/tsqr-deploy/e2e/ci-prepare.sh stack "$RUNNER_TEMP/ci-stack.env"
           echo "BISHOP_DEPLOY_ENV=$RUNNER_TEMP/ci-stack.env" >> "$GITHUB_ENV"
