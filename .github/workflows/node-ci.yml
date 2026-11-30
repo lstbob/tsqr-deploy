@@ -159,7 +159,12 @@ jobs:
           PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/e2e-results/results.xml
         run: |
           cd "${E2E_PROJECT:-.}"
-          npx playwright test --reporter=list,junit --output "$RUNNER_TEMP/e2e-results/playwright"
+          args=(--reporter=list,junit --output "$RUNNER_TEMP/e2e-results/playwright")
+          if [ "$(npm pkg get scripts.test:e2e)" != "{}" ]; then
+            npm run test:e2e -- "${args[@]}"
+          else
+            npx playwright test "${args[@]}"
+          fi
 
       - name: Collect service logs
         if: always()
