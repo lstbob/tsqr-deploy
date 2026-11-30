@@ -319,8 +319,7 @@ services:
       dockerfile: Dockerfile
     container_name: tsqr-support-ui
     depends_on:
-      support:
-        condition: service_healthy
+      - gateway
     ports:
       - "4200:80"
     security_opt:
