@@ -153,7 +153,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 mkdir -p "$TMP/stack/tsqr-deploy"
 cp "$ROOT/.env.example" "$TMP/stack/tsqr-deploy/.env.example"
-for repo in tsqr-common tsqr-autheo tsqr-identity tsqr-tool-lib tsqr-support tsqr-soup-kitchen tsqr-communities tsqr-learning tsqr-gateway tsqr-ui; do
+for repo in tsqr-autheo tsqr-identity tsqr-tool-lib tsqr-support tsqr-soup-kitchen tsqr-communities tsqr-learning tsqr-gateway tsqr-ui; do
   mkdir -p "$TMP/stack/$repo"
 done
 
