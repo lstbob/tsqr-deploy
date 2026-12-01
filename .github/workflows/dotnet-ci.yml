@@ -48,18 +48,6 @@ jobs:
       - name: Check out service
         uses: actions/checkout@v4
 
-      - name: Check out TSQR.Common
-        uses: actions/checkout@v4
-        with:
-          repository: lstbob/tsqr-common
-          path: .tsqr-common
-
-      # Identity uses project references that expect tsqr-common as a sibling
-      # repository. The other services use the packaged TSQR.Common, but the
-      # symlink is harmless for them.
-      - name: Link TSQR.Common for project references
-        run: ln -s "$GITHUB_WORKSPACE/.tsqr-common" "$GITHUB_WORKSPACE/../tsqr-common"
-
       - name: Check out tsqr-deploy
         uses: actions/checkout@v4
         with:
@@ -74,33 +62,10 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      # Pack the shared packages referenced by the services. This avoids
-      # requiring a GitHub Packages token in CI and keeps builds reproducible.
-      - name: Pack TSQR.Common packages locally
-        run: |
-          mkdir -p "$RUNNER_TEMP/tsqr-nupkg"
-          dotnet pack .tsqr-common/src/TSQR.Common/TSQR.Common.csproj \
-            -c Release -o "$RUNNER_TEMP/tsqr-nupkg"
-          dotnet pack .tsqr-common/src/TSQR.Common.WebApi/TSQR.Common.WebApi.csproj \
-            -c Release -o "$RUNNER_TEMP/tsqr-nupkg"
-
-      # Use a temporary config instead of mutating the repository nuget.config.
-      # The repository config is copied into the Docker build, so host-only
-      # sources such as $RUNNER_TEMP must not leak into it.
-      - name: Create local NuGet config
-        run: |
-          printf '%s\n' \
-            '<?xml version="1.0" encoding="utf-8"?>' \
-            '<configuration>' \
-            '  <packageSources>' \
-            '    <clear />' \
-            '    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />' \
-            "    <add key=\"tsqr-local\" value=\"$RUNNER_TEMP/tsqr-nupkg\" />" \
-            '  </packageSources>' \
-            '</configuration>' > "$RUNNER_TEMP/tsqr-nuget.config"
-
       - name: Restore
-        run: dotnet restore "${{ inputs.solution }}" --configfile "$RUNNER_TEMP/tsqr-nuget.config" --disable-parallel
+        env:
+          GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: dotnet restore "${{ inputs.solution }}" --disable-parallel
 
       - name: Build
         run: dotnet build "${{ inputs.solution }}" -c Release --no-restore
@@ -112,10 +77,12 @@ jobs:
 
       - name: Build Docker image
         if: inputs.dockerfile != ''
+        env:
+          GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           docker build \
             --file "${{ inputs.dockerfile }}" \
-            --build-context common="$GITHUB_WORKSPACE/.tsqr-common" \
+            --secret id=nuget_token,env=GITHUB_PACKAGES_TOKEN \
             --tag "ghcr.io/${{ github.repository }}:${GITHUB_SHA}" \
             --tag "ghcr.io/${{ github.repository }}:${{ github.event.repository.default_branch }}" \
             .
@@ -141,6 +108,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      packages: read
     env:
       BISHOP_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
       SERVICE_DIR: stack/${{ github.event.repository.name }}
@@ -175,6 +143,7 @@ jobs:
       - name: Prepare stack
         env:
           TSQR_REPOS_TOKEN: ${{ secrets.TSQR_REPOS_TOKEN }}
+          GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           stack/tsqr-deploy/e2e/ci-prepare.sh stack "$RUNNER_TEMP/ci-stack.env"
           echo "BISHOP_DEPLOY_ENV=$RUNNER_TEMP/ci-stack.env" >> "$GITHUB_ENV"

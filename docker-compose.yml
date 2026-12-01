@@ -57,8 +57,8 @@ services:
     build:
       context: ../tsqr-tool-lib
       dockerfile: Dockerfile
-      additional_contexts:
-        - common=../tsqr-common
+      secrets:
+        - nuget_token
     container_name: tsqr-tool-lib
     depends_on:
       postgres:
@@ -85,8 +85,8 @@ services:
     build:
       context: ../tsqr-autheo
       dockerfile: Dockerfile
-      additional_contexts:
-        - common=../tsqr-common
+      secrets:
+        - nuget_token
     container_name: tsqr-autheo
     depends_on:
       postgres:
@@ -125,8 +125,8 @@ services:
     build:
       context: ../tsqr-identity
       dockerfile: Dockerfile
-      additional_contexts:
-        - common=../tsqr-common
+      secrets:
+        - nuget_token
     container_name: tsqr-identity
     depends_on:
       postgres:
@@ -158,8 +158,8 @@ services:
     build:
       context: ../tsqr-support
       dockerfile: Dockerfile
-      additional_contexts:
-        - common=../tsqr-common
+      secrets:
+        - nuget_token
     container_name: tsqr-support
     depends_on:
       postgres:
@@ -186,8 +186,8 @@ services:
     build:
       context: ../tsqr-gateway
       dockerfile: Dockerfile
-      additional_contexts:
-        - common=../tsqr-common
+      secrets:
+        - nuget_token
     container_name: tsqr-gateway
     ports:
       - "5000:8080"
@@ -239,8 +239,8 @@ services:
     build:
       context: ../tsqr-soup-kitchen
       dockerfile: Dockerfile
-      additional_contexts:
-        - common=../tsqr-common
+      secrets:
+        - nuget_token
     container_name: tsqr-soup-kitchen
     depends_on:
       postgres:
@@ -266,8 +266,8 @@ services:
     build:
       context: ../tsqr-communities
       dockerfile: Dockerfile
-      additional_contexts:
-        - common=../tsqr-common
+      secrets:
+        - nuget_token
     container_name: tsqr-communities
     depends_on:
       postgres:
@@ -293,8 +293,8 @@ services:
     build:
       context: ../tsqr-learning
       dockerfile: Dockerfile
-      additional_contexts:
-        - common=../tsqr-common
+      secrets:
+        - nuget_token
     container_name: tsqr-learning
     depends_on:
       postgres:
@@ -329,6 +329,10 @@ services:
       - no-new-privileges:true
     networks:
       - tsqr-net
+
+secrets:
+  nuget_token:
+    environment: GITHUB_PACKAGES_TOKEN
 
 volumes:
   pgdata:

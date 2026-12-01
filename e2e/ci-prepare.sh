@@ -15,7 +15,7 @@ if [ ! -f "$TEMPLATE" ]; then
   exit 1
 fi
 
-REPOS=(tsqr-common tsqr-autheo tsqr-identity tsqr-tool-lib tsqr-support tsqr-soup-kitchen tsqr-communities tsqr-learning tsqr-gateway)
+REPOS=(tsqr-autheo tsqr-identity tsqr-tool-lib tsqr-support tsqr-soup-kitchen tsqr-communities tsqr-learning tsqr-gateway)
 if [ "${E2E_UI:-}" = "1" ]; then
   REPOS+=(tsqr-ui tsqr-support-ui)
 fi
@@ -53,6 +53,6 @@ sed \
   -e "s|^JWT_PRIVATE_KEY_BASE64=.*|JWT_PRIVATE_KEY_BASE64=$PRIVATE_B64|" \
   -e "s|^JWT_PUBLIC_KEY_BASE64=.*|JWT_PUBLIC_KEY_BASE64=$PUBLIC_B64|" \
   -e "s|^INTERNAL_API_KEY=.*|INTERNAL_API_KEY=$INTERNAL_KEY|" \
-  -e "s|^GITHUB_PACKAGES_TOKEN=.*|GITHUB_PACKAGES_TOKEN=unused|" \
+  -e "s|^GITHUB_PACKAGES_TOKEN=.*|GITHUB_PACKAGES_TOKEN=${GITHUB_PACKAGES_TOKEN:-unused}|" \
   "$TEMPLATE" > "$ENV_FILE"
 chmod 600 "$ENV_FILE"

@@ -71,8 +71,9 @@ docker compose up --build -d
 Each repository has a small `.github/workflows/ci.yml` caller that invokes one
 of the reusable workflows in this repository:
 
-- `dotnet-ci.yml` — restores, builds, and tests a .NET solution, packs
-  `TSQR.Common` locally, and optionally builds/pushes a Docker image.
+- `dotnet-ci.yml` — restores, builds, and tests a .NET solution, and
+  optionally builds/pushes a Docker image. Restore and the Docker build read
+  the shared `TSQR.*` NuGet packages from GitHub Packages.
 - `node-ci.yml` — installs, optionally lints/tests, builds a Node app, and
   optionally builds/pushes a Docker image.
 - `ci.yml` — validates this repository's Docker Compose configuration.
