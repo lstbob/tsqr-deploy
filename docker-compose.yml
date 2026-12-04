@@ -42,6 +42,7 @@ services:
       - ./infra/28-communities-natural-key-unique.sql:/docker-entrypoint-initdb.d/28-communities-natural-key-unique.sql:ro
       - ./infra/29-tool-library-lost-status.sql:/docker-entrypoint-initdb.d/29-tool-library-lost-status.sql:ro
       - ./infra/30-learning.sql:/docker-entrypoint-initdb.d/30-learning.sql:ro
+      - ./infra/31-tool-library-not-returned-status.sql:/docker-entrypoint-initdb.d/31-tool-library-not-returned-status.sql:ro
       - ./infra/40-autheo-admin.sh:/docker-entrypoint-initdb.d/40-autheo-admin.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d postgres"]
