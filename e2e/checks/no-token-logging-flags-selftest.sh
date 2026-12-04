@@ -22,10 +22,11 @@ grep -hE '^[[:space:]]*Email__LogConfirmationToken' "$COMPOSE" "$E2E_COMPOSE" >/
   && fail "The stack does not log the email-confirmation token"
 
 # REQ-3
-grep -qE '^[[:space:]]*Email__PasswordResetUrl' "$COMPOSE" \
-  || fail "The reset and confirmation links stay configured: Email__PasswordResetUrl missing"
-grep -qE '^[[:space:]]*Email__ConfirmationUrl' "$COMPOSE" \
-  || fail "The reset and confirmation links stay configured: Email__ConfirmationUrl missing"
+svc_block() { awk -v s="$1" '/^  [A-Za-z0-9_-]+:[[:space:]]*$/ { in_s = ($1 == s":") } in_s' "$COMPOSE"; }
+svc_block autheo | grep -qE '^[[:space:]]*Email__PasswordResetUrl' \
+  || fail "The reset and confirmation links stay configured: autheo lacks Email__PasswordResetUrl"
+svc_block identity | grep -qE '^[[:space:]]*Email__ConfirmationUrl' \
+  || fail "The reset and confirmation links stay configured: identity lacks Email__ConfirmationUrl"
 
 # REQ-4: the check fails when a log flag returns
 sed 's|^\([[:space:]]*\)Email__PasswordResetUrl:.*|&\n\1Email__LogResetToken: "true"|' "$COMPOSE" > "$tmp/compose.yml"
@@ -33,6 +34,15 @@ grep -q 'Email__LogResetToken: "true"' "$tmp/compose.yml" || fail "selftest coul
 out="$(bash "$CHECK" "$tmp/compose.yml" 2>&1)"; rc=$?
 [ "$rc" -ne 0 ] || fail "The check fails when a log flag returns: exit code is 0"
 case "$out" in *FAIL*) ;; *) fail "The check fails when a log flag returns: no FAIL printed" ;; esac
+
+# REQ-4: list syntax is found
+printf 'services:\n  a:\n    environment:\n      - Email__LogResetToken=true\n' > "$tmp/list.yml"
+bash "$CHECK" "$tmp/list.yml" >/dev/null 2>&1 && fail "The check fails on the list form"
+printf 'services:\n  a:\n    environment:\n      - "Email__LogConfirmationToken=true"\n' > "$tmp/list2.yml"
+bash "$CHECK" "$tmp/list2.yml" >/dev/null 2>&1 && fail "The check fails on the quoted list form"
+
+# REQ-4: a missing file fails
+bash "$CHECK" "$tmp/missing.yml" >/dev/null 2>&1 && fail "The check fails when a compose file is missing"
 
 # REQ-4: comment lines are ignored
 printf '# Email__LogResetToken: "true"\n' > "$tmp/comment.yml"

@@ -12,8 +12,8 @@ fi
 
 hits=""
 for f in "${files[@]}"; do
-  [ -f "$f" ] || continue
-  found="$(grep -nE '^[[:space:]]*(Email__LogResetToken|Email__LogConfirmationToken)[[:space:]]*:' "$f" | sed "s|^|$f:|")"
+  [ -f "$f" ] || { echo "FAIL: $f not found" >&2; exit 1; }
+  found="$(grep -nE '^[[:space:]]*(-[[:space:]]*)?["'"'"']?(Email__LogResetToken|Email__LogConfirmationToken)["'"'"']?[[:space:]]*[:=]' "$f" | sed "s|^|$f:|")"
   [ -n "$found" ] && hits="$hits$found"$'\n'
 done
 
