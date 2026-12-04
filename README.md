@@ -141,7 +141,8 @@ docker compose exec -T postgres sh -c '
     /docker-entrypoint-initdb.d/27-tool-library-member-accounts.sql \
     /docker-entrypoint-initdb.d/28-communities-natural-key-unique.sql \
     /docker-entrypoint-initdb.d/29-tool-library-lost-status.sql \
-    /docker-entrypoint-initdb.d/30-learning.sql; do
+    /docker-entrypoint-initdb.d/30-learning.sql \
+    /docker-entrypoint-initdb.d/31-tool-library-not-returned-status.sql; do
     psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -f "$f"
   done
 '
