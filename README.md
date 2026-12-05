@@ -152,6 +152,31 @@ These scripts only add missing columns, constraints and tables, replace the
 old non-unique geography indexes with unique ones, and seed missing default
 policies; they never drop data and can be run more than once.
 
+## Container hardening
+
+Every service container runs as a user that is not root. The settings are in `docker-compose.yml`.
+
+| Service | User id | Memory limit | tmpfs paths |
+|---|---|---|---|
+| `postgres` | 999 | 1g | `/tmp`, `/var/run/postgresql` |
+| `tool-lib`, `autheo`, `support`, `soup-kitchen`, `communities`, `learning`, `gateway` | 1654 | 512m | `/tmp` (64m) |
+| `identity` | 1654 | 512m | `/tmp` (64m), `/app/avatars` (64m) |
+| `ui` | 1000 | 512m | `/tmp`, `/app/.next/cache` |
+| `support-ui` | 101 | 128m | `/tmp`, `/var/cache/nginx`, `/run` |
+
+Each tmpfs for a .NET service has a size limit of 64m, so a large write fails and does not use all container memory. All services have a read-only root filesystem. All services drop all capabilities. All services set `no-new-privileges` and `restart: unless-stopped`.
+
+The .NET health checks use a bash TCP probe to `/api/health`. The images do not need `curl` for it.
+
+**Caution:** The identity avatars are on a tmpfs at `/app/avatars`. A container restart deletes them. Persistent avatar storage is a follow-up.
+
+To make sure a user is not root, run `docker compose exec <service> id -u`.
+
+Two checks test the hardening:
+
+- `e2e/checks/compose-hardening.sh` reads the compose files and needs no stack.
+- `e2e/checks/non-root-containers.sh` needs a running stack.
+
 ## End-to-end stack
 
 The scripts in `e2e/` start the full stack for an end-to-end (e2e) test run. Each service runs its own e2e tests against this stack.
