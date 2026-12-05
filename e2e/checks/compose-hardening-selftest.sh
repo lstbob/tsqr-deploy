@@ -81,7 +81,11 @@ mutate "privileged" m10 append '    privileged: true'
 # REQ-8, REQ-10
 mutate "a curl health check" m11 append '    healthcheck: {test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/health || exit 1"]}'
 # REQ-11, REQ-10
-mutate "identity without avatars tmpfs" m12 replace '^  a:' '  identity:'
+identity_no_avatars() { replace '^  a:' '  identity:' "$1"; append '    healthcheck: {test: ["CMD", "true"]}' "$1"; }
+identity_avatars() { identity_no_avatars "$1"; replace 'tmpfs: \[/tmp\]' 'tmpfs: [/tmp, "/app/avatars:uid=1654,gid=1654"]' "$1"; }
+mutate "identity without avatars tmpfs" m12 identity_no_avatars
+cp "$tmp/ok.yml" "$tmp/m12ok.yml"; identity_avatars "$tmp/m12ok.yml"
+bash "$CHECK" "$tmp/m12ok.yml" >/dev/null 2>&1 || fail "The check passes for identity with an avatars tmpfs"
 # REQ-8, REQ-10
 mutate "autheo without health check" m13 replace '^  a:' '  autheo:'
 
