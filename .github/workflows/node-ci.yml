@@ -104,6 +104,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      packages: read
     env:
       BISHOP_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
       SERVICE_DIR: stack/${{ github.event.repository.name }}
@@ -134,6 +135,7 @@ jobs:
         env:
           E2E_UI: "1"
           TSQR_REPOS_TOKEN: ${{ secrets.TSQR_REPOS_TOKEN }}
+          GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           stack/tsqr-deploy/e2e/ci-prepare.sh stack "$RUNNER_TEMP/ci-stack.env"
           echo "BISHOP_DEPLOY_ENV=$RUNNER_TEMP/ci-stack.env" >> "$GITHUB_ENV"
