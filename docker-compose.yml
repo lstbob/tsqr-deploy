@@ -11,7 +11,7 @@ x-dotnet: &dotnet
   user: "1654:1654"
   mem_limit: 512m
   tmpfs:
-    - /tmp
+    - /tmp:size=64m
 
 x-dotnet-healthcheck: &dotnet-healthcheck
   test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
@@ -26,7 +26,7 @@ services:
     user: "999:999"
     mem_limit: 1g
     tmpfs:
-      - /tmp
+      - /tmp:size=64m
       - "/var/run/postgresql:uid=999,gid=999"
     image: postgres:16
     container_name: tsqr-postgres
@@ -137,8 +137,8 @@ services:
   identity:
     <<: *dotnet
     tmpfs:
-      - /tmp
-      - "/app/avatars:uid=1654,gid=1654"
+      - /tmp:size=64m
+      - "/app/avatars:uid=1654,gid=1654,size=64m"
     build:
       context: ../tsqr-identity
       dockerfile: Dockerfile
@@ -224,7 +224,7 @@ services:
     user: "1000:1000"
     mem_limit: 512m
     tmpfs:
-      - /tmp
+      - /tmp:size=64m
       - "/app/.next/cache:uid=1000,gid=1000"
     build:
       context: ../tsqr-ui
@@ -308,7 +308,7 @@ services:
     user: "101:101"
     mem_limit: 128m
     tmpfs:
-      - /tmp
+      - /tmp:size=64m
       - "/var/cache/nginx:uid=101,gid=101"
       - "/run:uid=101,gid=101"
     build:
