@@ -1,5 +1,33 @@
+x-hardened: &hardened
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+
+x-dotnet: &dotnet
+  <<: *hardened
+  user: "1654:1654"
+  mem_limit: 512m
+  tmpfs:
+    - /tmp
+
+x-dotnet-healthcheck: &dotnet-healthcheck
+  test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+  interval: 10s
+  timeout: 5s
+  retries: 10
+  start_period: 15s
+
 services:
   postgres:
+    <<: *hardened
+    user: "999:999"
+    mem_limit: 1g
+    tmpfs:
+      - /tmp
+      - "/var/run/postgresql:uid=999,gid=999"
     image: postgres:16
     container_name: tsqr-postgres
     environment:
@@ -49,12 +77,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-    security_opt:
-      - no-new-privileges:true
     networks:
       - tsqr-net
 
   tool-lib:
+    <<: *dotnet
     build:
       context: ../tsqr-tool-lib
       dockerfile: Dockerfile
@@ -71,18 +98,12 @@ services:
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
       Jwt__KeyId: ${JWT_KEY_ID}
       InternalApi__Key: ${INTERNAL_API_KEY}
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 15s
-    security_opt:
-      - no-new-privileges:true
+    healthcheck: *dotnet-healthcheck
     networks:
       - tsqr-net
 
   autheo:
+    <<: *dotnet
     build:
       context: ../tsqr-autheo
       dockerfile: Dockerfile
@@ -109,18 +130,15 @@ services:
       ToolLibrary__BaseUrl: http://tool-lib:8080
       Email__PasswordResetUrl: http://localhost:3000/portal/reset-password
       ASPNETCORE_ENVIRONMENT: Production
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 15s
-    security_opt:
-      - no-new-privileges:true
+    healthcheck: *dotnet-healthcheck
     networks:
       - tsqr-net
 
   identity:
+    <<: *dotnet
+    tmpfs:
+      - /tmp
+      - "/app/avatars:uid=1654,gid=1654"
     build:
       context: ../tsqr-identity
       dockerfile: Dockerfile
@@ -140,18 +158,12 @@ services:
       Autheo__InternalApiKey: ${INTERNAL_API_KEY}
       Email__ConfirmationUrl: http://localhost:3000/portal/profile/confirm-email
       ASPNETCORE_ENVIRONMENT: Production
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 15s
-    security_opt:
-      - no-new-privileges:true
+    healthcheck: *dotnet-healthcheck
     networks:
       - tsqr-net
 
   support:
+    <<: *dotnet
     build:
       context: ../tsqr-support
       dockerfile: Dockerfile
@@ -168,18 +180,12 @@ services:
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
       Jwt__KeyId: ${JWT_KEY_ID}
       ASPNETCORE_ENVIRONMENT: Production
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 15s
-    security_opt:
-      - no-new-privileges:true
+    healthcheck: *dotnet-healthcheck
     networks:
       - tsqr-net
 
   gateway:
+    <<: *dotnet
     build:
       context: ../tsqr-gateway
       dockerfile: Dockerfile
@@ -210,12 +216,16 @@ services:
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
       Jwt__KeyId: ${JWT_KEY_ID}
       InternalApi__Key: ${INTERNAL_API_KEY}
-    security_opt:
-      - no-new-privileges:true
     networks:
       - tsqr-net
 
   ui:
+    <<: *hardened
+    user: "1000:1000"
+    mem_limit: 512m
+    tmpfs:
+      - /tmp
+      - "/app/.next/cache:uid=1000,gid=1000"
     build:
       context: ../tsqr-ui
       dockerfile: Dockerfile
@@ -227,12 +237,11 @@ services:
     environment:
       API_URL: "http://gateway:8080"
       NEXT_PUBLIC_SUPPORT_URL: "http://localhost:4200"
-    security_opt:
-      - no-new-privileges:true
     networks:
       - tsqr-net
 
   soup-kitchen:
+    <<: *dotnet
     build:
       context: ../tsqr-soup-kitchen
       dockerfile: Dockerfile
@@ -248,18 +257,12 @@ services:
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
       Jwt__KeyId: ${JWT_KEY_ID}
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 15s
-    security_opt:
-      - no-new-privileges:true
+    healthcheck: *dotnet-healthcheck
     networks:
       - tsqr-net
 
   communities:
+    <<: *dotnet
     build:
       context: ../tsqr-communities
       dockerfile: Dockerfile
@@ -275,18 +278,12 @@ services:
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
       Jwt__KeyId: ${JWT_KEY_ID}
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 15s
-    security_opt:
-      - no-new-privileges:true
+    healthcheck: *dotnet-healthcheck
     networks:
       - tsqr-net
 
   learning:
+    <<: *dotnet
     build:
       context: ../tsqr-learning
       dockerfile: Dockerfile
@@ -302,18 +299,18 @@ services:
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
       Jwt__KeyId: ${JWT_KEY_ID}
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 15s
-    security_opt:
-      - no-new-privileges:true
+    healthcheck: *dotnet-healthcheck
     networks:
       - tsqr-net
 
   support-ui:
+    <<: *hardened
+    user: "101:101"
+    mem_limit: 128m
+    tmpfs:
+      - /tmp
+      - "/var/cache/nginx:uid=101,gid=101"
+      - "/run:uid=101,gid=101"
     build:
       context: ../tsqr-support-ui
       dockerfile: Dockerfile
@@ -322,8 +319,6 @@ services:
       - gateway
     ports:
       - "4200:80"
-    security_opt:
-      - no-new-privileges:true
     networks:
       - tsqr-net
 
