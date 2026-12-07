@@ -96,9 +96,11 @@ def problem(path):
         return "no FROM instruction"
     if last_user is None:
         return "the last stage has no USER instruction"
-    user = last_user.split(":", 1)[0].strip().lower()
-    if user in ("", "root", "0"):
+    user = last_user.split(":", 1)[0].strip().strip("\"'").strip().lower()
+    if user in ("", "root") or (user.isdigit() and int(user) == 0):
         return "the last stage runs as %s" % (last_user or "an empty user")
+    if user.startswith("$") and user not in ("$app_uid", "${app_uid}"):
+        return "the last USER uses the variable %s; only $APP_UID is accepted" % last_user
     return None
 
 
