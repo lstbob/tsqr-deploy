@@ -167,7 +167,7 @@ Each service connects with its own login role: `tsqr_tool_lib_app`,
 `tsqr_soup_kitchen_app`, `tsqr_communities_app` and `tsqr_learning_app`. A role
 has CONNECT on its own database only, and SELECT, INSERT, UPDATE and DELETE on
 its tables. It cannot create objects. CONNECT is revoked from PUBLIC on every
-service database. The role `tsqr_owner` owns the databases. The schema scripts
+service database. The role `tsqr_owner` owns the databases and, after `29-service-roles.sql` runs, their tables. The schema scripts
 run as `POSTGRES_USER` on the first start. No service uses `tsqr_owner` or
 `POSTGRES_USER`.
 
