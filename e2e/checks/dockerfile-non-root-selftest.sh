@@ -93,6 +93,25 @@ expect_fail 'The Dockerfile check fails for a USER line only in a comment' "$tmp
 write_df f9 '' 'USER ROOT
 '
 expect_fail 'The Dockerfile check fails for USER ROOT' "$tmp/f9"
+write_df f10 '' 'USER 00
+'
+expect_fail 'The Dockerfile check fails for USER 00' "$tmp/f10"
+write_df f11 '' 'USER "root"
+'
+expect_fail 'The Dockerfile check fails for USER "root"' "$tmp/f11"
+write_df f12 '' "USER 'root'
+"
+expect_fail "The Dockerfile check fails for USER 'root'" "$tmp/f12"
+write_df f13 '' 'ARG U=0
+USER $U
+'
+expect_fail 'The Dockerfile check fails for a variable that is set to 0' "$tmp/f13"
+write_df ok7 '' 'USER ${APP_UID}:${APP_UID}
+'
+expect_pass 'The Dockerfile check passes for USER ${APP_UID}:${APP_UID}' "$tmp/ok7"
+write_df ok8 '' 'USER "1000"
+'
+expect_pass 'The Dockerfile check passes for USER "1000"' "$tmp/ok8"
 
 # REQ-5
 expect_fail 'The Dockerfile check fails when a Dockerfile is missing' "$tmp/missing"
