@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CHECK="$SCRIPT_DIR/dockerfile-non-root.sh"
+
+failed=0
+fail() { echo "FAIL: $1" >&2; failed=1; }
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+build_stage='FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY . .
+RUN dotnet publish -o /out
+'
+runtime_head='FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /out .
+'
+entry='ENTRYPOINT ["dotnet", "app.dll"]
+'
+
+# write_df NAME BUILD_EXTRA RUNTIME_EXTRA
+write_df() {
+  printf '%s%s%s%s%s' "$build_stage" "$2" "$runtime_head" "$3" "$entry" > "$tmp/$1"
+}
+
+expect_pass() {
+  local name="$1"; shift
+  local out rc
+  out="$(bash "$CHECK" "$@" 2>&1)"; rc=$?
+  [ "$rc" -eq 0 ] || fail "$name: exit code $rc"
+  case "$out" in *PASS*) ;; *) fail "$name: no PASS printed" ;; esac
+}
+
+expect_fail() {
+  local name="$1"; shift
+  local out rc
+  out="$(bash "$CHECK" "$@" 2>&1)"; rc=$?
+  [ "$rc" -ne 0 ] || fail "$name: exit code is 0"
+  case "$out" in *FAIL*) ;; *) fail "$name: no FAIL printed" ;; esac
+}
+
+# REQ-5
+write_df ok1 '' 'USER $APP_UID
+'
+expect_pass 'The Dockerfile check passes when the last stage sets a non-root user' "$tmp/ok1"
+write_df ok2 '' 'USER node
+'
+expect_pass 'The Dockerfile check passes for USER node' "$tmp/ok2"
+write_df ok3 '' 'USER nginx
+'
+expect_pass 'The Dockerfile check passes for USER nginx' "$tmp/ok3"
+write_df ok4 '' 'USER 1654:1654
+'
+expect_pass 'The Dockerfile check passes for USER 1654:1654' "$tmp/ok4"
+write_df ok5 '' 'USER ${APP_UID}
+'
+expect_pass 'The Dockerfile check passes for USER ${APP_UID}' "$tmp/ok5"
+write_df ok6 '' 'USER root
+RUN chown 1654 /app
+USER $APP_UID
+'
+expect_pass 'The Dockerfile check passes when the last USER is non-root after an earlier root' "$tmp/ok6"
+
+# REQ-5
+write_df f1 '' ''
+expect_fail 'The Dockerfile check fails for no USER line' "$tmp/f1"
+write_df f2 '' 'USER root
+'
+expect_fail 'The Dockerfile check fails for USER root' "$tmp/f2"
+write_df f3 '' 'USER 0
+'
+expect_fail 'The Dockerfile check fails for USER 0' "$tmp/f3"
+write_df f4 '' 'USER 0:0
+'
+expect_fail 'The Dockerfile check fails for USER 0:0' "$tmp/f4"
+write_df f5 '' 'USER root:root
+'
+expect_fail 'The Dockerfile check fails for USER root:root' "$tmp/f5"
+write_df f6 'USER 1000
+' ''
+expect_fail 'The Dockerfile check fails for a USER line only in the build stage' "$tmp/f6"
+write_df f7 '' 'USER app
+USER root
+'
+expect_fail 'The Dockerfile check fails for a non-root USER followed by USER root' "$tmp/f7"
+write_df f8 '' '# USER $APP_UID
+'
+expect_fail 'The Dockerfile check fails for a USER line only in a comment' "$tmp/f8"
+write_df f9 '' 'USER ROOT
+'
+expect_fail 'The Dockerfile check fails for USER ROOT' "$tmp/f9"
+
+# REQ-5
+expect_fail 'The Dockerfile check fails when a Dockerfile is missing' "$tmp/missing"
+expect_fail 'The Dockerfile check fails when one of two Dockerfiles is bad' "$tmp/ok1" "$tmp/f2"
+
+# REQ-5
+out="$(bash "$CHECK" 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] || fail "The Dockerfile check passes on the service Dockerfiles: exit code $rc"
+case "$out" in *PASS*) ;; *) fail "The Dockerfile check passes on the service Dockerfiles: no PASS printed" ;; esac
+
+[ "$failed" -eq 0 ] && echo "PASS: dockerfile-non-root check behaves as specified"
+exit "$failed"
