@@ -80,12 +80,15 @@ for s in "${SERVICES[@]}"; do
   [ "$owner" != "${ROLE[$s]}" ] || fail "owner role is the service role ${ROLE[$s]}"
 done
 
-out="$(as_role "${ROLE[LEARNING]}" "${PW[LEARNING]}" "${DB[LEARNING]}" 'select count(*) from learning_paths' )"
-if [ $? -ne 0 ]; then
-  tbl="$(pg_admin "${DB[LEARNING]}" "select tablename from pg_tables where schemaname='public' order by 1 limit 1")"
-  out="$(as_role "${ROLE[LEARNING]}" "${PW[LEARNING]}" "${DB[LEARNING]}" "select count(*) from \"$tbl\"")"
-  [ $? -eq 0 ] || fail "learning role cannot read $tbl: $out"
-fi
+out="$(as_role "${ROLE[LEARNING]}" "${PW[LEARNING]}" "${DB[LEARNING]}" 'select count(*) from decks')"
+[ $? -eq 0 ] || fail "learning role cannot read decks: $out"
+write_sql="begin;
+insert into decks (communityid, ownersub, name) values (1, '00000000-0000-0000-0000-000000000001', 'role probe');
+update decks set name = 'role probe 2' where name = 'role probe';
+delete from decks where name = 'role probe 2';
+rollback;"
+out="$("${DC[@]}" exec -T -e PGPASSWORD="${PW[LEARNING]}" postgres psql -v ON_ERROR_STOP=1 -h postgres -U "${ROLE[LEARNING]}" -d "${DB[LEARNING]}" -Atq -c "$write_sql" 2>&1)"
+[ $? -eq 0 ] || fail "learning role cannot insert, update and delete on decks: $out"
 out="$(as_role "${ROLE[LEARNING]}" "${PW[LEARNING]}" "${DB[LEARNING]}" 'create table tsqr_role_probe(id int)')"
 printf '%s' "$out" | grep -qi 'permission denied' \
   || fail "learning role CREATE TABLE was not refused with permission denied: $out"
