@@ -172,10 +172,11 @@ The .NET health checks use a bash TCP probe to `/api/health`. The images do not 
 
 To make sure a user is not root, run `docker compose exec <service> id -u`.
 
-Two checks test the hardening:
+Three checks test the hardening:
 
 - `e2e/checks/compose-hardening.sh` reads the compose files and needs no stack.
 - `e2e/checks/non-root-containers.sh` needs a running stack.
+- `e2e/checks/dockerfile-non-root.sh` reads the `Dockerfile` of each service that `docker-compose.yml` builds. It fails if the last stage has no `USER` line or sets `USER root` or `USER 0`. It needs the service repos next to this repo, or in `BISHOP_RUN_DIR`. The user ids in the Dockerfiles must equal the `user:` values in `docker-compose.yml`.
 
 ## End-to-end stack
 
