@@ -11,7 +11,7 @@ be treated as compromised.
 | Secret | Was hardcoded in | Now sourced from | Action |
 |---|---|---|---|
 | JWT signing key (HMAC, retired) | `tsqr-gateway` `appsettings.json`, `tsqr-tool-lib` `appsettings.json`, `docker-compose.yml` | Replaced by RS256: `JWT_PRIVATE_KEY_BASE64` (autheo only) and `JWT_PUBLIC_KEY_BASE64` (all verifiers) | The old HMAC key is no longer used. The old value `ThisIsASecretKeyForTsqrIdentity_...` (and the compose `dev-key-not-for-production-use-32chars!`) are burned and must not be reused. |
-| Postgres credentials | `docker-compose.yml`, `tsqr-tool-lib` `appsettings.json` | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `TOOL_LIB_CONNECTION` env (`.env`) | Set a strong DB password in `.env`; rotate the DB role's password if the old `postgres/postgres` was ever used on a real instance. |
+| Postgres credentials | `docker-compose.yml`, `tsqr-tool-lib` `appsettings.json` | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `TOOL_LIB_CONNECTION` env (`.env`) | Set a strong DB password in `.env`. Each service connects with its own least-privilege role and password (`<SERVICE>_DB_PASSWORD`); rotate the DB role's password if the old `postgres/postgres` was ever used on a real instance. |
 
 Autheo holds the only private key. Every other service validates with the public
 key and accepts only the `kid` values listed in `JWT_PUBLIC_KEYS` (or the single

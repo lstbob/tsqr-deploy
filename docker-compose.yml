@@ -34,6 +34,14 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TSQR_OWNER_PASSWORD: ${TSQR_OWNER_PASSWORD}
+      TOOL_LIB_DB_PASSWORD: ${TOOL_LIB_DB_PASSWORD}
+      AUTHEO_DB_PASSWORD: ${AUTHEO_DB_PASSWORD}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      SUPPORT_DB_PASSWORD: ${SUPPORT_DB_PASSWORD}
+      SOUP_KITCHEN_DB_PASSWORD: ${SOUP_KITCHEN_DB_PASSWORD}
+      COMMUNITIES_DB_PASSWORD: ${COMMUNITIES_DB_PASSWORD}
+      LEARNING_DB_PASSWORD: ${LEARNING_DB_PASSWORD}
       TSQR_ADMIN_EMAIL: ${TSQR_ADMIN_EMAIL:-admin@townssquare.local}
       TSQR_ADMIN_PASSWORD_HASH: ${TSQR_ADMIN_PASSWORD_HASH:-}
     ports:
@@ -68,6 +76,7 @@ services:
       - ./infra/26-identity-role-permissions.sql:/docker-entrypoint-initdb.d/26-identity-role-permissions.sql:ro
       - ./infra/27-tool-library-member-accounts.sql:/docker-entrypoint-initdb.d/27-tool-library-member-accounts.sql:ro
       - ./infra/28-communities-natural-key-unique.sql:/docker-entrypoint-initdb.d/28-communities-natural-key-unique.sql:ro
+      - ./infra/29-service-roles.sql:/docker-entrypoint-initdb.d/29-service-roles.sql:ro
       - ./infra/29-tool-library-lost-status.sql:/docker-entrypoint-initdb.d/29-tool-library-lost-status.sql:ro
       - ./infra/30-learning.sql:/docker-entrypoint-initdb.d/30-learning.sql:ro
       - ./infra/31-tool-library-not-returned-status.sql:/docker-entrypoint-initdb.d/31-tool-library-not-returned-status.sql:ro
