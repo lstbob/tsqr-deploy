@@ -72,6 +72,7 @@ services:
       - ./infra/30-learning.sql:/docker-entrypoint-initdb.d/30-learning.sql:ro
       - ./infra/31-tool-library-not-returned-status.sql:/docker-entrypoint-initdb.d/31-tool-library-not-returned-status.sql:ro
       - ./infra/32-tool-library-member-access-request.sql:/docker-entrypoint-initdb.d/32-tool-library-member-access-request.sql:ro
+      - ./infra/33-soup-kitchen-volunteer-subject.sql:/docker-entrypoint-initdb.d/33-soup-kitchen-volunteer-subject.sql:ro
       - ./infra/40-autheo-admin.sh:/docker-entrypoint-initdb.d/40-autheo-admin.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d postgres"]
