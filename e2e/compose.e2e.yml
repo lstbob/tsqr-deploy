@@ -9,12 +9,18 @@ services:
     container_name: !reset null
   autheo:
     container_name: !reset null
+    environment:
+      RateLimiting__Login__PermitLimit: "1000"
+      RateLimiting__ForgotPassword__PermitLimit: "1000"
+      RateLimiting__Register__PermitLimit: "1000"
   identity:
     container_name: !reset null
   support:
     container_name: !reset null
   gateway:
     container_name: !reset null
+    environment:
+      RateLimiting__PermitLimit: "100000"
     ports: !override ["127.0.0.1::8080"]
   ui:
     container_name: !reset null
