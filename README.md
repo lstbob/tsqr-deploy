@@ -114,13 +114,18 @@ checkout, follow these steps after `docker compose up`.
 docker compose exec -T postgres bash /docker-entrypoint-initdb.d/01-create-dbs.sh
 ```
 
-   The script is safe to run again. It skips each database that exists.
+   The script is safe to run again. It skips each database that exists and
+   creates the service roles. It sets the role passwords from the environment
+   again, so it also rotates a password after you change it in `.env`. The
+   postgres container needs the `*_DB_PASSWORD` and `TSQR_OWNER_PASSWORD`
+   variables from `.env.example`.
 
 2. Apply the idempotent retrofit scripts:
 
 ```bash
 docker compose exec -T postgres sh -c '
   for f in \
+    /docker-entrypoint-initdb.d/29-service-roles.sql \
     /docker-entrypoint-initdb.d/08-tool-library-community.sql \
     /docker-entrypoint-initdb.d/10-tool-library-loans-latefee.sql \
     /docker-entrypoint-initdb.d/11-tool-library-policies.sql \
@@ -153,6 +158,23 @@ docker compose exec -T postgres sh -c '
 These scripts only add missing columns, constraints and tables, replace the
 old non-unique geography indexes with unique ones, and seed missing default
 policies; they never drop data and can be run more than once.
+
+After the upgrade, change each `*_CONNECTION` in `.env` to the role and
+password variable of `.env.example` and restart the services.
+
+## Database roles
+
+Each service connects with its own login role: `tsqr_tool_lib_app`,
+`tsqr_autheo_app`, `tsqr_identity_app`, `tsqr_support_app`,
+`tsqr_soup_kitchen_app`, `tsqr_communities_app` and `tsqr_learning_app`. A role
+has CONNECT on its own database only, and SELECT, INSERT, UPDATE and DELETE on
+its tables. It cannot create objects. CONNECT is revoked from PUBLIC on every
+service database. The role `tsqr_owner` owns the databases and, after `29-service-roles.sql` runs, their tables. The schema scripts
+run as `POSTGRES_USER` on the first start. No service uses `tsqr_owner` or
+`POSTGRES_USER`.
+
+The check `e2e/checks/service-roles.sh` reads the files and needs no stack.
+`e2e/checks/service-roles-db.sh` needs a running stack.
 
 ## Container hardening
 
@@ -232,6 +254,7 @@ Key environment variables (set in `.env`):
 | Variable | Description |
 |----------|-------------|
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` | PostgreSQL superuser credentials |
+| `TSQR_OWNER_PASSWORD` / `<SERVICE>_DB_PASSWORD` | Passwords of the owner role and of each service role |
 | `TOOL_LIB_CONNECTION` | tool-lib → PostgreSQL connection string |
 | `AUTHEO_CONNECTION` | autheo → PostgreSQL connection string |
 | `SUPPORT_CONNECTION` | support → PostgreSQL connection string |
