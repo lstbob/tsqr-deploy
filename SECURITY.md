@@ -12,6 +12,7 @@ be treated as compromised.
 |---|---|---|---|
 | JWT signing key (HMAC, retired) | `tsqr-gateway` `appsettings.json`, `tsqr-tool-lib` `appsettings.json`, `docker-compose.yml` | Replaced by RS256: `JWT_PRIVATE_KEY_BASE64` (autheo only) and `JWT_PUBLIC_KEY_BASE64` (all verifiers) | The old HMAC key is no longer used. The old value `ThisIsASecretKeyForTsqrIdentity_...` (and the compose `dev-key-not-for-production-use-32chars!`) are burned and must not be reused. |
 | Postgres credentials | `docker-compose.yml`, `tsqr-tool-lib` `appsettings.json` | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `TOOL_LIB_CONNECTION` env (`.env`) | Set a strong DB password in `.env`. Each service connects with its own least-privilege role and password (`<SERVICE>_DB_PASSWORD`); rotate the DB role's password if the old `postgres/postgres` was ever used on a real instance. |
+| RabbitMQ credentials | none (new) | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` env (`.env`) | The broker is not reachable from outside the Docker network except the management UI on `127.0.0.1:15672`. Compose stops when `RABBITMQ_PASSWORD` is empty. The password applies when the `rabbitmqdata` volume is first created. Rotate it by changing `.env` and deleting the volume, or run `rabbitmqctl change_password`. |
 
 Autheo holds the only private key. Every other service validates with the public
 key and accepts only the `kid` values listed in `JWT_PUBLIC_KEYS` (or the single

@@ -1,0 +1,21 @@
+# Requirements
+
+- REQ-1 (ubiquitous): The Compose stack shall define a service rabbitmq on the network tsqr-net that uses an image with the management plugin and a pinned version tag.
+- REQ-2 (ubiquitous): The Compose stack shall store the data of the service rabbitmq on the named volume rabbitmqdata.
+- REQ-3 (ubiquitous): The Compose stack shall read the user and the password of the service rabbitmq from the variables RABBITMQ_USER and RABBITMQ_PASSWORD of the .env file.
+- REQ-4 (ubiquitous): The Compose stack shall keep only the placeholder CHANGE_ME_rabbitmq_password as the value of RABBITMQ_PASSWORD in .env.example.
+- REQ-5 (ubiquitous): The Compose stack shall contain no literal RabbitMQ password in any committed file.
+- REQ-6 (ubiquitous): The documentation shall describe the service rabbitmq and the keys RABBITMQ_USER and RABBITMQ_PASSWORD in README.md and SECURITY.md.
+- REQ-7 (ubiquitous): The Compose stack shall give the service rabbitmq a health check that does not use curl or wget.
+- REQ-8 (ubiquitous): The Compose stack shall publish the management UI of the service rabbitmq on the loopback address 127.0.0.1 only.
+- REQ-9 (ubiquitous): The Compose stack shall not publish the AMQP port of the service rabbitmq on the host.
+- REQ-10 (ubiquitous): The Compose stack shall run the service rabbitmq under the container hardening rules of the stack: a non-root user, a read-only root filesystem, no capabilities, no-new-privileges, a memory limit, the restart policy unless-stopped and a tmpfs at /tmp.
+- REQ-11 (event): When ./up.sh starts the stack, the Compose stack shall start the service rabbitmq.
+- REQ-12 (event): When ./up.sh has started the stack and the start period of the health check has passed, the Compose stack shall report the service rabbitmq as healthy.
+- REQ-13 (event): When e2e/ci-prepare.sh creates an env file, the CI preparation script shall write a newly generated random value of RABBITMQ_PASSWORD.
+- REQ-14 (event): When e2e/stack-up.sh starts the e2e stack, the Compose stack shall include the service rabbitmq among the services it waits for until they are healthy.
+- REQ-15 (state): While the e2e stack runs, the Compose stack shall publish no host port of the service rabbitmq.
+- REQ-16 (state): While the e2e stack runs, the Compose stack shall set no fixed container name for the service rabbitmq.
+- REQ-17 (optional): Where the input pack-directory is set, the .NET CI workflow shall pack every project under that directory.
+- REQ-18 (unwanted): If the pack step produces no package, then the .NET CI workflow shall fail.
+- REQ-19 (unwanted): If RABBITMQ_PASSWORD is not set, then the Compose stack shall stop with an error.

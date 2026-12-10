@@ -35,6 +35,9 @@ Docker Compose orchestration for the full TSQR microservice architecture.
 | `learning` | .NET 10 / Dapper | — | 8080 | Learning API (internal, reached only through the gateway at `/api/learning`; port 5100 is for local runs only) |
 | `support-ui` | Angular 20 / nginx | **4200** | 80 | Support portal frontend (standalone, proxies /api to support backend) |
 | `postgres` | PostgreSQL 16 | 5432 | 5432 | Database — one database per service (exposed for admin tools only) |
+| `rabbitmq` | RabbitMQ 4.1 (management) | 15672 (loopback) | 5672, 15672 | Message broker for integration events. AMQP is reachable only as `rabbitmq:5672` on `tsqr-net`; the management UI is at `http://localhost:15672` on the host only for local development |
+
+Services that use RabbitMQ must declare `rabbitmq: condition: service_healthy` under `depends_on`. After an update, add `RABBITMQ_USER` and `RABBITMQ_PASSWORD` to your `.env`; compose stops without the password.
 
 ## Request Flow
 
@@ -72,7 +75,9 @@ Each repository has a small `.github/workflows/ci.yml` caller that invokes one
 of the reusable workflows in this repository:
 
 - `dotnet-ci.yml` — restores, builds, and tests a .NET solution, and
-  optionally builds/pushes a Docker image. Restore and the Docker build read
+  optionally builds/pushes a Docker image. The optional input `pack-directory`
+  packs every project under that directory into NuGet packages after the tests
+  and fails when no package is produced. Restore and the Docker build read
   the shared `TSQR.*` NuGet packages from GitHub Packages.
 - `node-ci.yml` — installs, optionally lints/tests, builds a Node app, and
   optionally builds/pushes a Docker image.
@@ -183,6 +188,7 @@ Every service container runs as a user that is not root. The settings are in `do
 | Service | User id | Memory limit | tmpfs paths |
 |---|---|---|---|
 | `postgres` | 999 | 1g | `/tmp`, `/var/run/postgresql` |
+| `rabbitmq` | 999 | 512m | `/tmp` (64m) |
 | `tool-lib`, `autheo`, `support`, `soup-kitchen`, `communities`, `learning`, `gateway` | 1654 | 512m | `/tmp` (64m) |
 | `identity` | 1654 | 512m | `/tmp` (64m), `/app/avatars` (64m) |
 | `ui` | 1000 | 512m | `/tmp`, `/app/.next/cache` |
@@ -254,6 +260,7 @@ Key environment variables (set in `.env`):
 | Variable | Description |
 |----------|-------------|
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` | PostgreSQL superuser credentials |
+| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | RabbitMQ default user and password. The password is required and only applies when the `rabbitmqdata` volume is first created |
 | `TSQR_OWNER_PASSWORD` / `<SERVICE>_DB_PASSWORD` | Passwords of the owner role and of each service role |
 | `TOOL_LIB_CONNECTION` | tool-lib → PostgreSQL connection string |
 | `AUTHEO_CONNECTION` | autheo → PostgreSQL connection string |
