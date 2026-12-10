@@ -24,7 +24,7 @@ fi
 P="bishop-e2e-$RUN_ID"
 DC=(docker compose -p "$P" -f "$DEPLOY/docker-compose.yml" -f "$SCRIPT_DIR/compose.e2e.yml" --env-file "$DEPLOY_ENV")
 
-SERVICES=(postgres autheo identity tool-lib support soup-kitchen communities learning gateway)
+SERVICES=(postgres rabbitmq autheo identity tool-lib support soup-kitchen communities learning gateway)
 if [ "$WITH_UI" = "1" ]; then
   SERVICES+=(ui support-ui)
 fi

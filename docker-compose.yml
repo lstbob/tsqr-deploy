@@ -91,6 +91,30 @@ services:
     networks:
       - tsqr-net
 
+  rabbitmq:
+    <<: *hardened
+    user: "999:999"
+    mem_limit: 512m
+    tmpfs:
+      - /tmp:size=64m
+    image: rabbitmq:4.1.4-management
+    container_name: tsqr-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    networks:
+      - tsqr-net
+
   tool-lib:
     <<: *dotnet
     build:
@@ -339,6 +363,7 @@ secrets:
 
 volumes:
   pgdata:
+  rabbitmqdata:
 
 networks:
   tsqr-net:

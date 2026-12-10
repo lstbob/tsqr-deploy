@@ -26,9 +26,9 @@ out="$(bash "$CHECK" 2>&1)"; rc=$?
 case "$out" in *PASS*) ;; *) fail "The check passes on the compose files of the repository: no PASS printed" ;; esac
 
 # REQ-1 to REQ-8, REQ-11
-python3 -I - "$ROOT/docker-compose.yml" <<'PY' || fail "The repository compose file lists the 11 services"
+python3 -I - "$ROOT/docker-compose.yml" <<'PY' || fail "The repository compose file lists the 12 services"
 import sys, yaml
-expected = sorted("postgres tool-lib autheo identity support gateway ui soup-kitchen communities learning support-ui".split())
+expected = sorted("postgres tool-lib autheo identity support gateway ui soup-kitchen communities learning support-ui rabbitmq".split())
 with open(sys.argv[1]) as f:
     services = sorted(yaml.safe_load(f)["services"])
 sys.exit(0 if services == expected else 1)

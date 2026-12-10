@@ -27,6 +27,11 @@ on:
         required: false
         type: string
         default: ""
+      pack-directory:
+        description: Directory whose projects are packed into NuGet packages after the tests. Empty skips packing.
+        required: false
+        type: string
+        default: ""
       deploy-ref:
         description: Ref of tsqr-deploy that provides the e2e stack scripts.
         required: false
@@ -74,6 +79,21 @@ jobs:
         env:
           TSQR_DEPLOY_INFRA_DIR: ${{ github.workspace }}/.tsqr-deploy/infra
         run: dotnet test "${{ inputs.solution }}" -c Release --no-build --no-restore --filter "Category!=e2e"
+
+      - name: Pack
+        if: inputs.pack-directory != ''
+        env:
+          PACK_DIR: ${{ inputs.pack-directory }}
+        run: |
+          out="$RUNNER_TEMP/nupkg"
+          mkdir -p "$out"
+          while IFS= read -r proj; do
+            dotnet pack "$proj" -c Release --no-build --no-restore -o "$out"
+          done < <(find "$PACK_DIR" -name '*.csproj' | sort)
+          if ! ls "$out"/*.nupkg >/dev/null 2>&1; then
+            echo "No package was produced under $PACK_DIR" >&2
+            exit 1
+          fi
 
       - name: Build Docker image
         if: inputs.dockerfile != ''
