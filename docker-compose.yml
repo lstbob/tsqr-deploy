@@ -126,8 +126,13 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
       ConnectionStrings__DefaultConnection: ${TOOL_LIB_CONNECTION}
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: ${RABBITMQ_USER}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD}
       Jwt__Audience: tsqr-tool-lib
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
