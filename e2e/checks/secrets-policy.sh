@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${SECRETS_POLICY_ROOT:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
 
 if [ "$#" -eq 0 ]; then
-  set -- "$ROOT/docker-compose.yml"
+  set -- "$ROOT/docker-compose.yml" "$ROOT/e2e/compose.e2e.yml"
 fi
 
 python3 -I -c 'import yaml' 2>/dev/null || {
@@ -86,7 +86,8 @@ def secret_names(svc):
     return names
 
 
-for path in files:
+for index, path in enumerate(files):
+    base = index == 0
     try:
         with open(path) as handle:
             doc = yaml.load(handle, Loader=Loader)
@@ -99,13 +100,13 @@ for path in files:
 
     top = (doc.get("secrets") or {}).get(SECRET)
     source = top.get("file") if isinstance(top, dict) else None
-    if not isinstance(source, str) or "JWT_PRIVATE_KEY_FILE" not in source:
+    if base and (not isinstance(source, str) or "JWT_PRIVATE_KEY_FILE" not in source):
         fail(f"{path}: secret {SECRET} has no file source from JWT_PRIVATE_KEY_FILE")
 
     for name, svc in services.items():
         svc = svc or {}
         mounted = SECRET in secret_names(svc)
-        if name == "autheo" and not mounted:
+        if base and name == "autheo" and not mounted:
             fail(f"{path}: autheo does not list the secret {SECRET}")
         if name != "autheo" and mounted:
             fail(f"{path}: {name} lists the secret {SECRET}")
@@ -116,15 +117,17 @@ for path in files:
         value = env.get("ASPNETCORE_ENVIRONMENT")
         if value is not None and value.strip("\"'") == "Development":
             fail(f"{path}: {name} sets ASPNETCORE_ENVIRONMENT to Development")
-        if name in DOTNET:
+        if base and name in DOTNET:
             if (value or "").strip("\"'") != "Production":
                 fail(f"{path}: {name} does not set ASPNETCORE_ENVIRONMENT to Production")
-        if name == "gateway":
+        if base and name == "gateway":
             if (value or "").strip("\"'") != "Docker":
                 fail(f"{path}: gateway does not set ASPNETCORE_ENVIRONMENT to Docker")
 
     autheo = services.get("autheo")
-    if not isinstance(autheo, dict):
+    if not base:
+        pass
+    elif not isinstance(autheo, dict):
         fail(f"{path}: no service autheo")
     elif env_of(autheo).get("Jwt__PrivateKeyPath") != KEY_PATH:
         fail(f"{path}: autheo does not set Jwt__PrivateKeyPath to {KEY_PATH}")

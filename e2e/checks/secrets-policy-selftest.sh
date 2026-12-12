@@ -22,12 +22,30 @@ expect_fail() {
 
 # mutate NAME PYTHON-BODY : edit the services dict `s` of a copy of the compose file
 mutate() {
-  local name="$1" body="$2" file="$tmp/$(echo "$1" | tr -c 'A-Za-z0-9\n' _).yml"
-  python3 -I - "$COMPOSE" "$file" "$body" <<'PY' || { fail "$name: cannot build the copy"; return; }
+  local name="$1" body="$2" src="${3:-$COMPOSE}" file="$tmp/$(echo "$1" | tr -c 'A-Za-z0-9\n' _).yml"
+  python3 -I - "$src" "$file" "$body" <<'PY' || { fail "$name: cannot build the copy"; return; }
 import sys, yaml
 src, dst, body = sys.argv[1:4]
+class L(yaml.SafeLoader):
+    pass
+
+
+class D(yaml.SafeDumper):
+    pass
+
+
+def keep(loader, node):
+    if isinstance(node, yaml.SequenceNode):
+        return loader.construct_sequence(node, deep=True)
+    if isinstance(node, yaml.MappingNode):
+        return loader.construct_mapping(node, deep=True)
+    return loader.construct_scalar(node)
+
+
+L.add_constructor("!reset", lambda loader, node: None)
+L.add_constructor("!override", keep)
 with open(src) as f:
-    doc = yaml.safe_load(f)
+    doc = yaml.load(f, Loader=L)
 s = doc["services"]
 
 
@@ -50,9 +68,13 @@ def env_del(svc, key):
 
 exec(body)
 with open(dst, "w") as f:
-    yaml.safe_dump(doc, f)
+    yaml.dump(doc, f, Dumper=D)
 PY
-  expect_fail "The check fails for $name" "$file"
+  if [ "$src" = "$COMPOSE" ]; then
+    expect_fail "The check fails for $name" "$file"
+  else
+    expect_fail "The check fails for $name" "$COMPOSE" "$file"
+  fi
 }
 
 out="$(bash "$CHECK" 2>&1)"; rc=$?
@@ -69,6 +91,30 @@ mutate "tool-lib is Development" "env_set(s['tool-lib'], 'ASPNETCORE_ENVIRONMENT
 mutate "tool-lib has no environment" "env_del(s['tool-lib'], 'ASPNETCORE_ENVIRONMENT')"
 mutate "learning has no environment" "env_del(s['learning'], 'ASPNETCORE_ENVIRONMENT')"
 mutate "gateway is Production" "env_set(s['gateway'], 'ASPNETCORE_ENVIRONMENT', 'Production')"
+
+mutate "no top-level secret" "doc['secrets'].pop('jwt_private_key', None)"
+mutate "secret file is a fixed path" "doc['secrets']['jwt_private_key']['file'] = './x.pem'"
+mutate "autheo environment as list with Jwt__PrivateKeyBase64" "e = s['autheo'].get('environment') or {}; s['autheo']['environment'] = [f'{k}={v}' for k, v in e.items()] + ['Jwt__PrivateKeyBase64=x']"
+OVERRIDE="$ROOT/e2e/compose.e2e.yml"
+mutate "override sets Jwt__PrivateKeyBase64" "env_set(s['autheo'], 'Jwt__PrivateKeyBase64', 'x')" "$OVERRIDE"
+mutate "override sets Development" "env_set(s['tool-lib'], 'ASPNETCORE_ENVIRONMENT', 'Development')" "$OVERRIDE"
+
+doc_case() {
+  local name="$1" file="$2" edit="$3" r="$tmp/root-$(echo "$1" | tr -c 'A-Za-z0-9\n' _)"
+  mkdir -p "$r"
+  for f in .env.example .gitignore SECURITY.md README.md; do cp "$ROOT/$f" "$r/$f"; done
+  ( cd "$r" && eval "$edit" ) || { fail "$name: cannot build the copy"; return; }
+  local out rc
+  out="$(SECRETS_POLICY_ROOT="$r" bash "$CHECK" "$COMPOSE" 2>&1)"; rc=$?
+  [ "$rc" -ne 0 ] || fail "$name: exit code is 0"
+  case "$out" in *FAIL*) ;; *) fail "$name: no FAIL printed" ;; esac
+}
+doc_case "env template has no JWT_PRIVATE_KEY_FILE" .env.example "sed -i '/^JWT_PRIVATE_KEY_FILE=/d' .env.example"
+doc_case "env template has JWT_PRIVATE_KEY_BASE64" .env.example "echo JWT_PRIVATE_KEY_BASE64=x >> .env.example"
+doc_case ".gitignore lacks secrets/" .gitignore "sed -i '/^secrets\/\$/d' .gitignore"
+doc_case "SECURITY.md lacks JWT_PRIVATE_KEY_FILE" SECURITY.md "sed -i 's/JWT_PRIVATE_KEY_FILE/X/g' SECURITY.md"
+doc_case "README.md lacks ASPNETCORE_ENVIRONMENT" README.md "sed -i 's/ASPNETCORE_ENVIRONMENT/X/g' README.md"
+doc_case "SECURITY.md lacks INTERNAL_API_KEY" SECURITY.md "sed -i 's/INTERNAL_API_KEY/X/g' SECURITY.md"
 
 # REQ-12
 up="$tmp/up"
