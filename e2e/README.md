@@ -8,7 +8,7 @@ These scripts start an isolated stack for an end-to-end (e2e) test run. Each ser
 |---|---|
 | `stack-up.sh` | Builds and starts the stack with Docker Compose. It prints the `BISHOP_ENV` lines. |
 | `stack-down.sh` | Removes the containers and volumes. It never fails. |
-| `ci-prepare.sh <stack-dir> <env-file>` | Clones each missing service repo from `develop` and writes an env file without placeholder values. The file has mode 600. |
+| `ci-prepare.sh <stack-dir> <env-file>` | Clones each missing service repo from `develop` and writes an env file without placeholder values. The file has mode 600. It also writes `jwt-private.pem` next to the env file with mode 444; `JWT_PRIVATE_KEY_FILE` names it. |
 | `run-checks.sh` | Runs the own checks of this repo in `checks/`. It needs `TSQR_BASE_URL`. |
 
 Each `BISHOP_ENV NAME=value` line that `stack-up.sh` prints gives one environment variable, for example `TSQR_BASE_URL`. See the section "End-to-end stack" in `../README.md` for the full list.

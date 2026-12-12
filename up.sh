@@ -11,6 +11,17 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
+KEY_FILE="$(sed -n 's/^JWT_PRIVATE_KEY_FILE=//p' .env | head -n1)"
+KEY_FILE="${KEY_FILE:-./secrets/jwt-private.pem}"
+case "$KEY_FILE" in
+  /*) ;;
+  *) KEY_FILE="$DIR/$KEY_FILE" ;;
+esac
+if [ ! -f "$KEY_FILE" ]; then
+  echo "Missing JWT private key file: $KEY_FILE. See SECURITY.md, \"Generating a JWT signing key pair\"." >&2
+  exit 1
+fi
+
 echo "Starting all TSQR services..."
 docker compose up --build -d
 

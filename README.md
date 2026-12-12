@@ -266,7 +266,7 @@ Key environment variables (set in `.env`):
 | `AUTHEO_CONNECTION` | autheo → PostgreSQL connection string |
 | `SUPPORT_CONNECTION` | support → PostgreSQL connection string |
 | `LEARNING_CONNECTION` | learning → PostgreSQL connection string |
-| `JWT_PRIVATE_KEY_BASE64` | Base64-encoded PKCS#8 PEM RSA private key — **autheo only** |
+| `JWT_PRIVATE_KEY_FILE` | Path of the PEM private key file, mounted as a secret into autheo only. The file needs mode 444 |
 | `JWT_PUBLIC_KEY_BASE64` | Base64-encoded SPKI PEM RSA public key — every verifier |
 | `JWT_KEY_ID` | Active RS256 key id emitted as the JWT `kid` header; must match across services |
 | `JWT_PUBLIC_KEYS` | Optional `kid=base64Pem` ring for rotation; verifiers accept every listed key. Empty uses the single key above. See `SECURITY.md`. |
@@ -277,15 +277,20 @@ Key environment variables (set in `.env`):
 Generate the local RS256 key pair with:
 
 ```sh
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-private.pem
-openssl rsa -in jwt-private.pem -pubout -out jwt-public.pem
-base64 -w0 jwt-private.pem > jwt-private.b64
-base64 -w0 jwt-public.pem > jwt-public.b64
+mkdir -p secrets && chmod 700 secrets
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out secrets/jwt-private.pem
+chmod 444 secrets/jwt-private.pem
+openssl rsa -in secrets/jwt-private.pem -pubout -out secrets/jwt-public.pem
+base64 -w0 secrets/jwt-public.pem
 ```
 
-Paste the base64 file contents into `.env`. The private key is passed only to the
-autheo container; all other services receive the public key. Production should
-mount the private key from a secret store instead of an environment variable.
+Paste the base64 public key into `JWT_PUBLIC_KEY_BASE64` in `.env`. The private key
+stays a file (`JWT_PRIVATE_KEY_FILE`). Compose mounts it into the autheo container
+only, so `docker inspect` shows no key material. All other services receive the
+public key. To upgrade an old `.env`, see `SECURITY.md`.
+
+Every .NET service runs with `ASPNETCORE_ENVIRONMENT=Production`. The gateway runs
+with `Docker`. See "Environment policy" in `SECURITY.md`.
 
 Audiences are set explicitly in `docker-compose.yml`: the gateway validates
 `tsqr-gateway`, and each downstream service validates its own `tsqr-<service>`

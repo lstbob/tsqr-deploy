@@ -60,4 +60,4 @@ Feature: E2E job in the shared CI workflows
     When I run "e2e/ci-prepare.sh" with the temporary folder and an env file path
     Then the env file has no text "CHANGE_ME_"
     And the env file has the mode 600
-    And the env file has a value for "JWT_PRIVATE_KEY_BASE64", "JWT_PUBLIC_KEY_BASE64" and "INTERNAL_API_KEY"
+    And the env file has a value for "JWT_PRIVATE_KEY_FILE", "JWT_PUBLIC_KEY_BASE64" and "INTERNAL_API_KEY"
