@@ -14,11 +14,14 @@ trap 'rm -rf "$tmp"' EXIT
 SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 DIGEST=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 
+PUB_IF_OK="github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.push-image"
+
 # gen_workflow FILE LANGUAGE ; knobs come from the environment
 gen_workflow() {
   local f="$1" lang="$2"
   local top="${TOP_EXTRA:-}" bt="${BT_PKG:-read}" e2e="${E2E_PKG:-read}"
   local ref="${ACTION_REF:-$SHA}"
+  local pub_if="${PUB_IF:-$PUB_IF_OK}"
   {
     cat <<YML
 name: CI
@@ -58,7 +61,7 @@ YML
     cat <<YML
   publish-image:
     needs: build-test
-    if: github.event_name == 'push' && inputs.push-image
+    if: $pub_if
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -265,7 +268,7 @@ for n in ("dotnet-ci.yml", "node-ci.yml"):
     p = jobs["publish-image"]
     needs = p.get("needs")
     needs = [needs] if isinstance(needs, str) else needs
-    if (p.get("permissions") or {}).get("packages") != "write" or "build-test" not in needs or "push" not in str(p.get("if", "")):
+    if (p.get("permissions") or {}).get("packages") != "write" or "build-test" not in needs or "github.event_name == 'push'" not in str(p.get("if", "")) or "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)" not in str(p.get("if", "")):
         sys.exit(1)
     for name, j in jobs.items():
         if name != "publish-image" and (j.get("permissions") or {}).get("packages") == "write":
@@ -291,6 +294,13 @@ d["jobs"].pop("publish-image")
 yaml.safe_dump(d, open(p, "w"))
 PY
 expect_fail "A workflow without the publish job fails the check" "$tmp/pub"
+rm -rf "$tmp/pub"
+mkdir -p "$tmp/pub"
+PUB_IF="inputs.push-image" make_root "$tmp/pub"
+expect_fail "A publish job that only tests push-image fails the check" "$tmp/pub"
+rm -rf "$tmp/pub"
+PUB_IF="github.event_name == 'push' && inputs.push-image" make_root "$tmp/pub"
+expect_fail "A publish job without the default branch test fails the check" "$tmp/pub"
 rm -rf "$tmp/pub"
 
 # REQ-6
@@ -347,7 +357,7 @@ import os, sys, yaml
 for n, want in (("dotnet.yml", {"github-actions", "docker", "nuget"}), ("node.yml", {"github-actions", "docker", "npm"})):
     d = yaml.safe_load(open(os.path.join(sys.argv[1], n)))
     ups = d["updates"]
-    if {u["package-ecosystem"] for u in ups} < want or any(u.get("target-branch") != "develop" for u in ups):
+    if not want <= {u["package-ecosystem"] for u in ups} or any(u.get("target-branch") != "develop" for u in ups):
         sys.exit(1)
 PY
 make_root "$tmp/tpl"

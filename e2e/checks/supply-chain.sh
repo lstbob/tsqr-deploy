@@ -119,8 +119,11 @@ for fname, language in LANGUAGES.items():
         needs = [needs] if isinstance(needs, str) else (needs or [])
         if "build-test" not in needs:
             failures.append(f"{fname}: job publish-image does not need build-test")
-        if "push" not in str(publish.get("if", "")):
-            failures.append(f"{fname}: job publish-image has no condition on push")
+        cond = re.sub(r"\s+", " ", str(publish.get("if", "")))
+        if "github.event_name == 'push'" not in cond:
+            failures.append(f"{fname}: job publish-image has no condition on the push event")
+        if "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)" not in cond:
+            failures.append(f"{fname}: job publish-image has no condition on the default branch")
 
     build = jobs.get("build-test") or {}
     trivy_ok = False
