@@ -100,8 +100,8 @@ repository's default branch for services that opt in with `push-image: true`.
   Trivy. The scan fails the job on a HIGH or CRITICAL vulnerability that has a fix.
 - Jobs get `packages: read`. Only the job `publish-image` has `packages: write`,
   and it runs only for a push to the default branch with `push-image: true`.
-- A caller workflow must give `security-events: write` (for `codeql`) and
-  `packages: write` (for `publish-image`) to the called workflow. Call the
+- A caller workflow must give `actions: read` and `security-events: write` (for
+  `codeql`) and `packages: write` (for `publish-image`) to the called workflow. Call the
   reusable workflows by a tag or a commit SHA, not `@main`.
 - `bash e2e/checks/supply-chain.sh` checks these rules.
 
