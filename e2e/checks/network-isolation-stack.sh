@@ -24,20 +24,44 @@ for svc in postgres tool-lib gateway; do
   printf '%s\n' "$running" | grep -qx "$svc" || fail "$svc is not running"
 done
 
+bash_probe() {
+  "${DC[@]}" exec -T "$1" timeout 3 bash -c '(exec 3<>/dev/tcp/'"$2"'/'"$3"') 2>/dev/null && exit 0; exit 2' >/dev/null 2>&1
+}
+
+node_probe() {
+  "${DC[@]}" exec -T ui node -e 'const s=require("net").connect(+process.argv[2],process.argv[1]);s.setTimeout(3000);s.on("connect",()=>process.exit(0));s.on("error",()=>process.exit(2));s.on("timeout",()=>process.exit(2))' "$1" "$2" >/dev/null 2>&1
+}
+
+# Exit 0 = reached, 2 or 124 = refused or timed out, anything else = the probe could not run.
+expect_blocked() {
+  local label="$1" rc="$2"
+  case "$rc" in
+    0) fail "$label reaches postgres:5432" ;;
+    2|124) ;;
+    *) fail "$label probe could not run (exit $rc)" ;;
+  esac
+}
+
 # REQ-11
 if printf '%s\n' "$running" | grep -qx gateway; then
-  if "${DC[@]}" exec -T gateway timeout 3 bash -c 'exec 3<>/dev/tcp/postgres/5432' >/dev/null 2>&1; then
-    fail "REQ-11: the gateway container reaches postgres:5432"
-  fi
+  bash_probe gateway tool-lib 8080
+  rc=$?
+  [ "$rc" = "0" ] || fail "REQ-11: positive control failed, the gateway container cannot reach tool-lib:8080 (exit $rc)"
+  bash_probe gateway postgres 5432
+  expect_blocked "REQ-11: the gateway container" "$?"
 fi
 
 # REQ-10
 if printf '%s\n' "$running" | grep -qx ui; then
-  if "${DC[@]}" exec -T ui node -e 'const s=require("net").connect(5432,"postgres");s.setTimeout(3000);s.on("connect",()=>process.exit(0));s.on("error",()=>process.exit(1));s.on("timeout",()=>process.exit(1))' >/dev/null 2>&1; then
-    fail "REQ-10: the ui container reaches postgres:5432"
-  fi
+  node_probe gateway 8080
+  rc=$?
+  [ "$rc" = "0" ] || fail "REQ-10: positive control failed, the ui container cannot reach gateway:8080 (exit $rc)"
+  node_probe postgres 5432
+  expect_blocked "REQ-10: the ui container" "$?"
 elif [ "${E2E_UI:-}" = "1" ]; then
   fail "REQ-10: the ui service is not running"
+else
+  echo "SKIP REQ-10: ui not running"
 fi
 
 # REQ-5 / REQ-7
