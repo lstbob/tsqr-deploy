@@ -52,6 +52,7 @@ ENV_DIR="$(cd "$(dirname "$ENV_FILE")" && pwd)"
 PUBLIC_B64="$(base64 -w0 "$WORK/jwt-public.pem")"
 
 umask 077
+rm -f "$ENV_DIR/jwt-private.pem"
 cp "$WORK/jwt-private.pem" "$ENV_DIR/jwt-private.pem"
 chmod 444 "$ENV_DIR/jwt-private.pem"
 sed \
