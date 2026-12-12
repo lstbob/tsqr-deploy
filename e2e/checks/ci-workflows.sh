@@ -38,6 +38,7 @@ VULN_OUTPUT = (
     "   > Microsoft.OpenApi 2.0.0 High https://github.com/advisories/GHSA-v5pm-xwqc-g5wc"
 )
 CLEAN_OUTPUT = "The given project `Tsqr.Sample` has no vulnerable packages given the current sources."
+NU1900_OUTPUT = "warning NU1900: Error occurred while getting package vulnerability data"
 
 
 def fail(wf, msg):
@@ -174,6 +175,7 @@ def check_dotnet_gates(wf, inputs, jobs):
         ("REQ-4", "vulnerable package", {"output": VULN_OUTPUT, "rc": 0}, lambda rc: rc != 0),
         ("REQ-5", "clean solution", {"output": CLEAN_OUTPUT, "rc": 0}, lambda rc: rc == 0),
         ("REQ-6", "failed list command", {"output": "", "rc": 1}, lambda rc: rc != 0),
+        ("REQ-7", "vulnerability data that cannot be read", {"output": NU1900_OUTPUT, "rc": 0}, lambda rc: rc != 0),
     )
     for req, label, fake, ok in cases:
         rc, out, _ = run_step(steps[vuln], values, fake)
