@@ -174,9 +174,17 @@ if grep -q 'CHANGE_ME_' "$ENV_FILE"; then
   exit 1
 fi
 
-for key in JWT_PRIVATE_KEY_BASE64 JWT_PUBLIC_KEY_BASE64 INTERNAL_API_KEY; do
+for key in JWT_PRIVATE_KEY_FILE JWT_PUBLIC_KEY_BASE64 INTERNAL_API_KEY; do
   value="$(grep "^$key=" "$ENV_FILE" | head -n1 | cut -d= -f2-)"
   [ -n "$value" ] || { echo "ci-prepare: env file has no value for $key" >&2; exit 1; }
 done
+
+KEY_FILE="$(grep '^JWT_PRIVATE_KEY_FILE=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
+[ -f "$KEY_FILE" ] || { echo "ci-prepare: key file $KEY_FILE does not exist" >&2; exit 1; }
+[ "$(head -n1 "$KEY_FILE")" = "-----BEGIN PRIVATE KEY-----" ] || { echo "ci-prepare: key file has no PEM header" >&2; exit 1; }
+if grep -q '^JWT_PRIVATE_KEY_BASE64=' "$ENV_FILE"; then
+  echo "ci-prepare: env file has JWT_PRIVATE_KEY_BASE64" >&2
+  exit 1
+fi
 
 exit 0
