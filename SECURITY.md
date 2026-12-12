@@ -10,7 +10,7 @@ be treated as compromised.
 
 | Secret | Was hardcoded in | Now sourced from | Action |
 |---|---|---|---|
-| JWT signing key (HMAC, retired) | `tsqr-gateway` `appsettings.json`, `tsqr-tool-lib` `appsettings.json`, `docker-compose.yml` | Replaced by RS256: `JWT_PRIVATE_KEY_BASE64` (autheo only) and `JWT_PUBLIC_KEY_BASE64` (all verifiers) | The old HMAC key is no longer used. The old value `ThisIsASecretKeyForTsqrIdentity_...` (and the compose `dev-key-not-for-production-use-32chars!`) are burned and must not be reused. |
+| JWT signing key (HMAC, retired) | `tsqr-gateway` `appsettings.json`, `tsqr-tool-lib` `appsettings.json`, `docker-compose.yml` | Replaced by RS256: `JWT_PRIVATE_KEY_FILE` (a file secret, autheo only) and `JWT_PUBLIC_KEY_BASE64` (all verifiers) | The old HMAC key is no longer used. The old value `ThisIsASecretKeyForTsqrIdentity_...` (and the compose `dev-key-not-for-production-use-32chars!`) are burned and must not be reused. |
 | Postgres credentials | `docker-compose.yml`, `tsqr-tool-lib` `appsettings.json` | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `TOOL_LIB_CONNECTION` env (`.env`) | Set a strong DB password in `.env`. Each service connects with its own least-privilege role and password (`<SERVICE>_DB_PASSWORD`); rotate the DB role's password if the old `postgres/postgres` was ever used on a real instance. |
 | RabbitMQ credentials | none (new) | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` env (`.env`) | The broker is not reachable from outside the Docker network except the management UI on `127.0.0.1:15672`. Compose stops when `RABBITMQ_PASSWORD` is empty. The password applies when the `rabbitmqdata` volume is first created. Rotate it by changing `.env` and deleting the volume, or run `rabbitmqctl change_password`. |
 
@@ -45,14 +45,31 @@ downstream service; that bypasses audience isolation.
 ## Generating a JWT signing key pair
 
 ```sh
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-private.pem
-openssl rsa -in jwt-private.pem -pubout -out jwt-public.pem
-base64 -w0 jwt-private.pem > jwt-private.b64
-base64 -w0 jwt-public.pem > jwt-public.b64
+mkdir -p secrets && chmod 700 secrets
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out secrets/jwt-private.pem
+chmod 444 secrets/jwt-private.pem
+openssl rsa -in secrets/jwt-private.pem -pubout -out secrets/jwt-public.pem
+base64 -w0 secrets/jwt-public.pem
 ```
 
-Paste the base64 contents into `.env`. Production should mount the private key
-from a secret store instead of an environment variable.
+Paste the base64 public key into `JWT_PUBLIC_KEY_BASE64` in `.env`. The private
+key is a file at `secrets/jwt-private.pem` (the folder is ignored by git). Compose
+mounts it at `/run/secrets/jwt_private_key` in autheo only, and autheo reads it
+through `Jwt__PrivateKeyPath`. `docker inspect tsqr-autheo` shows no key material.
+
+The file needs mode 0444, because Compose bind-mounts a file secret with its host
+mode and ignores `uid`, `gid` and `mode`. The `secrets/` folder with mode 0700
+keeps other host users out. For a real deployment, set `JWT_PRIVATE_KEY_FILE` to
+a file that the secret store writes. `up.sh` stops if the file is missing.
+
+To upgrade an `.env` that has `JWT_PRIVATE_KEY_BASE64`, write the decoded value to
+the key file and remove the variable:
+
+```sh
+mkdir -p secrets && chmod 700 secrets
+grep '^JWT_PRIVATE_KEY_BASE64=' .env | cut -d= -f2- | base64 -d > secrets/jwt-private.pem
+chmod 444 secrets/jwt-private.pem
+```
 
 ## Rotating the JWT signing key
 
@@ -66,9 +83,10 @@ tokens that were issued just before the switch:
    ```sh
    JWT_PUBLIC_KEYS="tsqr-autheo-v1=$(cat jwt-v1-public.b64);tsqr-autheo-v2=$(cat jwt-v2-public.b64)"
    ```
-3. Change autheo's `JWT_PRIVATE_KEY_BASE64` to the new private key, set
+3. Write the new private key PEM to the file that `JWT_PRIVATE_KEY_FILE` names, set
    `JWT_KEY_ID=tsqr-autheo-v2`, and set `JWT_PUBLIC_KEY_BASE64` to the new public
-   key. Keep both keys in `JWT_PUBLIC_KEYS`. Deploy autheo.
+   key. Keep both keys in `JWT_PUBLIC_KEYS`. Recreate autheo with
+   `docker compose up -d autheo`.
 4. Verify:
    - New logins carry `kid=tsqr-autheo-v2`.
    - A token captured before the switch still authenticates.
@@ -83,11 +101,29 @@ Docker Compose passes `JWT_PUBLIC_KEYS` to autheo and every verifier as
 
 ```sh
 cp .env.example .env
-# edit .env: replace every CHANGE_ME value (DB password + RSA key pair)
+# edit .env: replace every CHANGE_ME value (DB passwords, public key)
+# make secrets/jwt-private.pem (see "Generating a JWT signing key pair")
 docker compose up --build
 ```
 
 `.env` is gitignored — never commit it.
+
+## Environment policy
+
+Every .NET service runs with `ASPNETCORE_ENVIRONMENT=Production`, and
+`docker-compose.yml` sets it for each service. The gateway is the one exception.
+It runs with `Docker`, because its `appsettings.Docker.json` holds the service
+URLs. No service runs with `Development`. A new service sets `Production`.
+
+## Secrets that are still environment variables
+
+The database passwords (inside the connection strings), `INTERNAL_API_KEY` and
+`RABBITMQ_PASSWORD` are still environment variables. The services read them as
+configuration values. A compose secret with `environment:` does not work on a
+read-only service, and a file secret needs file support in the service.
+
+Follow-up: each service repository adds `AddKeyPerFile("/run/secrets", optional: true)`
+and then moves its values to file secrets.
 
 ## Notes / known follow-ups (not addressed here)
 

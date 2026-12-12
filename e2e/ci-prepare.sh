@@ -48,14 +48,18 @@ ROLE_PASSWORD_SEDS=()
 for name in $(sed -n 's/^\([A-Z_]*_PASSWORD\|[A-Z_]*_DB_PASSWORD\)=CHANGE_ME_.*/\1/p' "$TEMPLATE" | grep -v '^POSTGRES_PASSWORD$'); do
   ROLE_PASSWORD_SEDS+=(-e "s|^$name=CHANGE_ME_.*|$name=$(openssl rand -hex 16)|")
 done
-PRIVATE_B64="$(base64 -w0 "$WORK/jwt-private.pem")"
+ENV_DIR="$(cd "$(dirname "$ENV_FILE")" && pwd)"
 PUBLIC_B64="$(base64 -w0 "$WORK/jwt-public.pem")"
 
 umask 077
+KEY_PATH="$ENV_DIR/$(basename "$ENV_FILE").jwt-private.pem"
+rm -f "$KEY_PATH"
+cp "$WORK/jwt-private.pem" "$KEY_PATH"
+chmod 444 "$KEY_PATH"
 sed \
   "${ROLE_PASSWORD_SEDS[@]}" \
   -e "s|CHANGE_ME_strong_db_password|$DB_PASSWORD|g" \
-  -e "s|^JWT_PRIVATE_KEY_BASE64=.*|JWT_PRIVATE_KEY_BASE64=$PRIVATE_B64|" \
+  -e "s|^JWT_PRIVATE_KEY_FILE=.*|JWT_PRIVATE_KEY_FILE=$KEY_PATH|" \
   -e "s|^JWT_PUBLIC_KEY_BASE64=.*|JWT_PUBLIC_KEY_BASE64=$PUBLIC_B64|" \
   -e "s|^INTERNAL_API_KEY=.*|INTERNAL_API_KEY=$INTERNAL_KEY|" \
   -e "s|^GITHUB_PACKAGES_TOKEN=.*|GITHUB_PACKAGES_TOKEN=${GITHUB_PACKAGES_TOKEN:-unused}|" \
