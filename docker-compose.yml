@@ -91,6 +91,37 @@ services:
     networks:
       - tsqr-net
 
+  backup:
+    <<: *hardened
+    user: "999:999"
+    mem_limit: 256m
+    tmpfs:
+      - /tmp:size=64m
+    image: postgres:16
+    container_name: tsqr-backup
+    entrypoint: ["bash", "/usr/local/bin/db-backup.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_RETENTION_COUNT: ${BACKUP_RETENTION_COUNT:-7}
+    volumes:
+      # The postgres image makes this path writable for uid 999
+      - pgbackups:/var/lib/postgresql/data
+      - ./scripts/db-backup.sh:/usr/local/bin/db-backup.sh:ro
+    healthcheck:
+      test: ["CMD", "bash", "/usr/local/bin/db-backup.sh", "--check"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    networks:
+      - tsqr-net
+
   rabbitmq:
     <<: *hardened
     user: "999:999"
@@ -376,6 +407,7 @@ secrets:
 
 volumes:
   pgdata:
+  pgbackups:
   rabbitmqdata:
 
 networks:

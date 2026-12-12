@@ -125,6 +125,10 @@ read-only service, and a file secret needs file support in the service.
 Follow-up: each service repository adds `AddKeyPerFile("/run/secrets", optional: true)`
 and then moves its values to file secrets.
 
+## Database backups
+
+The volume `pgbackups` holds a full copy of the sensitive guest, donor and member data, so it needs the same protection as the volume `pgdata`. The dumps are not encrypted. The service `backup` uses the PostgreSQL superuser from `.env`. Copy backup sets off the host, and protect each copy in the same way. `docker compose down -v` deletes `pgbackups`.
+
 ## Notes / known follow-ups (not addressed here)
 
 - Autheo fails fast on startup if the RSA private key is missing or invalid;
