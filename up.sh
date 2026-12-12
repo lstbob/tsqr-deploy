@@ -11,7 +11,14 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-KEY_FILE="$(sed -n 's/^JWT_PRIVATE_KEY_FILE=//p' .env | head -n1)"
+KEY_FILE="${JWT_PRIVATE_KEY_FILE:-}"
+if [ -z "$KEY_FILE" ]; then
+  KEY_FILE="$(sed -n 's/^JWT_PRIVATE_KEY_FILE=//p' .env | head -n1)"
+  case "$KEY_FILE" in
+    \"*\") KEY_FILE="${KEY_FILE#\"}"; KEY_FILE="${KEY_FILE%\"}" ;;
+    \'*\') KEY_FILE="${KEY_FILE#\'}"; KEY_FILE="${KEY_FILE%\'}" ;;
+  esac
+fi
 KEY_FILE="${KEY_FILE:-./secrets/jwt-private.pem}"
 case "$KEY_FILE" in
   /*) ;;
