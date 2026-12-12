@@ -11,12 +11,33 @@ fi
 
 python3 -I - "$ROOT" <<'PY'
 import os
+import re
+import shutil
+import subprocess
 import sys
+import tempfile
 
 import yaml
 
 root = sys.argv[1]
 failures = []
+
+EXPR = re.compile(r"\$\{\{\s*inputs\.([A-Za-z0-9_-]+)\s*\}\}")
+ANY_EXPR = re.compile(r"\$\{\{.*?\}\}")
+FAKE_DOTNET = """#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$FAKE_LOG"
+if [ "$1" = list ]; then
+  printf '%s\\n' "$FAKE_LIST_OUTPUT"
+  exit "$FAKE_LIST_RC"
+fi
+exit 0
+"""
+VULN_OUTPUT = (
+    "Project `Tsqr.Sample` has the following vulnerable packages\n"
+    "   [net10.0]:\n"
+    "   > Microsoft.OpenApi 2.0.0 High https://github.com/advisories/GHSA-v5pm-xwqc-g5wc"
+)
+CLEAN_OUTPUT = "The given project `Tsqr.Sample` has no vulnerable packages given the current sources."
 
 
 def fail(wf, msg):
@@ -41,6 +62,125 @@ def needs_of(job):
     return [needs] if isinstance(needs, str) else list(needs)
 
 
+def find_step(steps, *needles):
+    for index, step in enumerate(steps):
+        text = str(step.get("run", ""))
+        if all(needle in text for needle in needles):
+            return index
+    return None
+
+
+def render(text, values):
+    text = EXPR.sub(lambda match: values.get(match.group(1), ""), text)
+    return ANY_EXPR.sub("", text)
+
+
+def input_values(inputs):
+    values = {}
+    for key, spec in inputs.items():
+        default = (spec or {}).get("default")
+        if isinstance(default, bool):
+            values[key] = "true" if default else "false"
+        elif default is None:
+            values[key] = ""
+        else:
+            values[key] = str(default)
+    values["solution"] = "Tsqr.Sample.sln"
+    return values
+
+
+def run_step(step, values, fake):
+    work = tempfile.mkdtemp(prefix="ci-gate-")
+    try:
+        fake_bin = os.path.join(work, "bin")
+        os.mkdir(fake_bin)
+        fake_path = os.path.join(fake_bin, "dotnet")
+        with open(fake_path, "w", encoding="utf-8") as handle:
+            handle.write(FAKE_DOTNET)
+        os.chmod(fake_path, 0o755)
+        script = os.path.join(work, "step.sh")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write(render(str(step.get("run", "")), values))
+        log_path = os.path.join(work, "dotnet.log")
+        env = {
+            "PATH": fake_bin + os.pathsep + os.environ.get("PATH", ""),
+            "HOME": work,
+            "FAKE_LOG": log_path,
+            "FAKE_LIST_OUTPUT": fake["output"],
+            "FAKE_LIST_RC": str(fake["rc"]),
+        }
+        for key, value in (step.get("env") or {}).items():
+            env[key] = render(str(value), values)
+        proc = subprocess.run(
+            ["bash", "--noprofile", "--norc", "-eo", "pipefail", script],
+            cwd=work,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        log = ""
+        if os.path.exists(log_path):
+            with open(log_path, encoding="utf-8") as handle:
+                log = handle.read()
+        return proc.returncode, proc.stdout + proc.stderr, log
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def check_dotnet_gates(wf, inputs, jobs):
+    gate = inputs.get("warnings-as-errors")
+    if not gate:
+        fail(wf, "REQ-1: no input warnings-as-errors")
+    else:
+        if gate.get("type") != "boolean":
+            fail(wf, "REQ-1: input warnings-as-errors is not boolean")
+        if gate.get("default") is not True:
+            fail(wf, "REQ-1: input warnings-as-errors does not default to true")
+
+    bt = jobs.get("build-test")
+    if not isinstance(bt, dict):
+        fail(wf, "REQ-2: no job build-test")
+        return
+    steps = bt.get("steps") or []
+    restore = find_step(steps, "dotnet restore")
+    vuln = find_step(steps, "dotnet list", "package", "--vulnerable", "--include-transitive")
+    build = find_step(steps, "dotnet build")
+
+    if vuln is None:
+        fail(wf, "REQ-2: no step runs dotnet list package --vulnerable --include-transitive")
+    elif restore is None or build is None or not restore < vuln < build:
+        fail(wf, "REQ-2: the vulnerable-package step is not between the restore step and the build step")
+
+    if build is None:
+        fail(wf, "REQ-3: no step runs dotnet build")
+    elif "warnings-as-errors" not in yaml.safe_dump(steps[build]):
+        fail(wf, "REQ-3: the build step does not use the input warnings-as-errors")
+
+    if build is not None:
+        for on, expect in (("true", True), ("false", False)):
+            values = input_values(inputs)
+            values["warnings-as-errors"] = on
+            rc, out, log = run_step(steps[build], values, {"output": "", "rc": 0})
+            if rc != 0:
+                fail(wf, f"REQ-3: the build step exits {rc} when warnings-as-errors is {on}: {out.strip()}")
+            if ("-warnaserror" in log) != expect:
+                fail(wf, f"REQ-3: the build step has the wrong -warnaserror state when warnings-as-errors is {on}")
+
+    if vuln is None:
+        return
+    values = input_values(inputs)
+    cases = (
+        ("REQ-4", "vulnerable package", {"output": VULN_OUTPUT, "rc": 0}, lambda rc: rc != 0),
+        ("REQ-5", "clean solution", {"output": CLEAN_OUTPUT, "rc": 0}, lambda rc: rc == 0),
+        ("REQ-6", "failed list command", {"output": "", "rc": 1}, lambda rc: rc != 0),
+    )
+    for req, label, fake, ok in cases:
+        rc, out, _ = run_step(steps[vuln], values, fake)
+        if not ok(rc):
+            fail(wf, f"{req}: the vulnerability step with a {label} exits {rc}: {out.strip()}")
+
+
 def check(name):
     path = os.path.join(root, ".github", "workflows", name)
     try:
@@ -51,6 +191,9 @@ def check(name):
     on = doc.get("on", doc.get(True)) or {}
     inputs = (on.get("workflow_call") or {}).get("inputs") or {}
     jobs = doc.get("jobs") or {}
+
+    if name == "dotnet-ci.yml":
+        check_dotnet_gates(name, inputs, jobs)
 
     e2e_in = inputs.get("e2e")
     if not e2e_in:
