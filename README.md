@@ -77,8 +77,11 @@ of the reusable workflows in this repository:
 - `dotnet-ci.yml` — restores, builds, and tests a .NET solution, and
   optionally builds/pushes a Docker image. The optional input `pack-directory`
   packs every project under that directory into NuGet packages after the tests
-  and fails when no package is produced. Restore and the Docker build read
-  the shared `TSQR.*` NuGet packages from GitHub Packages.
+  and fails when no package is produced. The workflow fails when a package in
+  the solution, direct or transitive, has a known vulnerability, and when the
+  build reports a compiler warning. Set the input `warnings-as-errors` to
+  `false` to allow warnings. Restore and the Docker build read the shared
+  `TSQR.*` NuGet packages from GitHub Packages.
 - `node-ci.yml` — installs, optionally lints/tests, builds a Node app, and
   optionally builds/pushes a Docker image.
 - `ci.yml` — validates this repository's Docker Compose configuration.
