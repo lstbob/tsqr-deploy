@@ -81,6 +81,7 @@ jobs:
         env:
           GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOLUTION: ${{ inputs.solution }}
+          DOTNET_CLI_UI_LANGUAGE: en
         run: |
           rc=0
           out="$(dotnet list "$SOLUTION" package --vulnerable --include-transitive 2>&1)" || rc=$?
@@ -89,8 +90,8 @@ jobs:
             echo "dotnet list package failed with exit code $rc." >&2
             exit 1
           fi
-          if grep -q 'has the following vulnerable packages' <<< "$out"; then
-            echo "The solution has vulnerable packages. Update them and run the build again." >&2
+          if grep -qE 'NU1900|has the following vulnerable packages' <<< "$out"; then
+            echo "The solution has vulnerable packages, or the vulnerability data cannot be read (NU1900). Update the packages and run the build again." >&2
             exit 1
           fi
 
