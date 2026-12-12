@@ -27,17 +27,30 @@ Docker Compose orchestration for the full TSQR microservice architecture.
 
 | Service | Tech | Host Port | Internal | Description |
 |---------|------|-----------|----------|-------------|
-| `gateway` | .NET 10 + YARP | **5000** | 8080 | **Single entry point** — routes to autheo, tool-lib, support, UI |
-| `ui` | Next.js 16 / React 19 | — | 3000 | Main user interface (internal, accessed via gateway) |
+| `gateway` | .NET 10 + YARP | **5000** (`127.0.0.1`) | 8080 | **Single entry point** — routes to autheo, tool-lib, support, UI |
+| `ui` | Next.js 16 / React 19 | 3000 (`127.0.0.1`) | 3000 | Main user interface (internal, accessed via gateway) |
 | `autheo` | .NET 10 / Dapper | — | 8080 | Authentication service — JWT issuance + refresh |
 | `tool-lib` | .NET 10 / Dapper | — | 8080 | Tool library API (internal, not exposed) |
 | `support` | .NET 10 / Dapper | — | 8080 | Support backend — tickets, uptime, contact (internal) |
 | `learning` | .NET 10 / Dapper | — | 8080 | Learning API (internal, reached only through the gateway at `/api/learning`; port 5100 is for local runs only) |
-| `support-ui` | Angular 20 / nginx | **4200** | 80 | Support portal frontend (standalone, proxies /api to support backend) |
-| `postgres` | PostgreSQL 16 | 5432 | 5432 | Database — one database per service (exposed for admin tools only) |
-| `rabbitmq` | RabbitMQ 4.1 (management) | 15672 (loopback) | 5672, 15672 | Message broker for integration events. AMQP is reachable only as `rabbitmq:5672` on `tsqr-net`; the management UI is at `http://localhost:15672` on the host only for local development |
+| `support-ui` | Angular 20 / nginx | **4200** (`127.0.0.1`) | 80 | Support portal frontend (standalone, proxies /api to support backend) |
+| `postgres` | PostgreSQL 16 | 5432 (`127.0.0.1`) | 5432 | Database — one database per service (exposed for admin tools only) |
+| `rabbitmq` | RabbitMQ 4.1 (management) | 15672 (loopback) | 5672, 15672 | Message broker for integration events. AMQP is reachable only as `rabbitmq:5672` on the `data` network; the management UI is at `http://localhost:15672` on the host only for local development |
 
 Services that use RabbitMQ must declare `rabbitmq: condition: service_healthy` under `depends_on`. After an update, add `RABBITMQ_USER` and `RABBITMQ_PASSWORD` to your `.env`; compose stops without the password.
+
+## Networks
+
+The compose stack has four networks.
+
+| Network | Internal | Members |
+|---------|----------|---------|
+| `edge` | no | `gateway`, `ui`, `support-ui` |
+| `backend` | no | `gateway`, `support-ui` and the domain services |
+| `data` | yes | the domain services, `postgres`, `rabbitmq` |
+| `admin` | no | `postgres`, `rabbitmq` (host admin ports only) |
+
+The published ports 5000, 3000, 4200, 5432 and 15672 listen on `127.0.0.1` only. The `ui` container is on `edge` only, so it cannot reach `postgres:5432`. To reach the stack from another machine, use an SSH tunnel or a reverse proxy.
 
 ## Request Flow
 
@@ -95,7 +108,7 @@ repository's default branch for services that opt in with `push-image: true`.
 | http://localhost:5000/portal | **Portal hub** — authenticated tool library management |
 | http://localhost:5000/api/auth/health | Autheo health check |
 | http://localhost:4200 | **Support Portal** — tickets, uptime, contact (standalone) |
-| http://localhost:5432 | PostgreSQL (direct, for admin tools) |
+| 127.0.0.1:5432 | PostgreSQL (direct, for admin tools) |
 
 ## Default admin account
 

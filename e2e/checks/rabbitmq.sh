@@ -84,8 +84,8 @@ if svc is None:
 
 # REQ-1
 nets = svc.get("networks") or []
-if "tsqr-net" not in (nets if isinstance(nets, (list, dict)) else []):
-    fail("REQ-1: rabbitmq is not on tsqr-net")
+if "data" not in (nets if isinstance(nets, (list, dict)) else []):
+    fail("REQ-1: rabbitmq is not on data")
 image = str(svc.get("image", ""))
 tag = image.split(":", 1)[1] if ":" in image else ""
 if not tag.endswith("-management"):
