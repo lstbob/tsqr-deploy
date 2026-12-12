@@ -103,6 +103,8 @@ repository's default branch for services that opt in with `push-image: true`.
 - A caller workflow must give `actions: read` and `security-events: write` (for
   `codeql`) and `packages: write` (for `publish-image`) to the called workflow. Call the
   reusable workflows by a tag or a commit SHA, not `@main`.
+- Rollout order: merge the caller PRs that add `actions: read` and
+  `security-events: write` before you release this change to `main`.
 - `bash e2e/checks/supply-chain.sh` checks these rules.
 
 ## Access
