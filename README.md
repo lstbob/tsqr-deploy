@@ -86,6 +86,25 @@ of the reusable workflows in this repository:
 Images are built on pull requests and pushed to GHCR only on pushes to each
 repository's default branch for services that opt in with `push-image: true`.
 
+### Supply chain
+
+- Pin every image by digest (`name:tag@sha256:<64 hex>`) and every action by
+  commit SHA (`owner/repo@<40 hex> # vX`). Get an image digest with
+  `docker buildx imagetools inspect <image>` and use the digest of the index.
+  Get an action SHA with `git ls-remote https://github.com/<owner>/<repo>.git <tag>`.
+- `.github/dependabot.yml` opens weekly update PRs against `develop` for
+  GitHub Actions, Docker Compose and NuGet. `templates/dependabot/dotnet.yml`
+  and `templates/dependabot/node.yml` hold the same setup for the service
+  repositories. Copy the file to `.github/dependabot.yml` in each repository.
+- The reusable workflows run a `codeql` job and scan the built image with
+  Trivy. The scan fails the job on a HIGH or CRITICAL vulnerability that has a fix.
+- Jobs get `packages: read`. Only the job `publish-image` has `packages: write`,
+  and it runs only for a push to the default branch with `push-image: true`.
+- A caller workflow must give `security-events: write` (for `codeql`) and
+  `packages: write` (for `publish-image`) to the called workflow. Call the
+  reusable workflows by a tag or a commit SHA, not `@main`.
+- `bash e2e/checks/supply-chain.sh` checks these rules.
+
 ## Access
 
 | URL | What |

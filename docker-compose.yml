@@ -28,7 +28,7 @@ services:
     tmpfs:
       - /tmp:size=64m
       - "/var/run/postgresql:uid=999,gid=999"
-    image: postgres:16
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     container_name: tsqr-postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -97,7 +97,7 @@ services:
     mem_limit: 512m
     tmpfs:
       - /tmp:size=64m
-    image: rabbitmq:4.1.4-management
+    image: rabbitmq:4.1.4-management@sha256:294b01e1796a8acede4619f32a1c394fae1f8021e57986ea01aad38dc2a4f502
     container_name: tsqr-rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
