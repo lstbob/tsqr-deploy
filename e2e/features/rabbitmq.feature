@@ -6,7 +6,7 @@ Feature: RabbitMQ in the Docker stack
   Scenario: The service rabbitmq uses a pinned image with the management plugin
     Given the compose file docker-compose.yml
     When I read the settings of the service rabbitmq
-    Then the service is on the network "tsqr-net"
+    Then the service is on the network "data"
     And the image tag ends with "-management"
     And the image tag is not "latest" and is not a bare major version
 
