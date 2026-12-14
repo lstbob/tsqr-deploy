@@ -87,7 +87,8 @@ nets = svc.get("networks") or []
 if "data" not in (nets if isinstance(nets, (list, dict)) else []):
     fail("REQ-1: rabbitmq is not on data")
 image = str(svc.get("image", ""))
-tag = image.split(":", 1)[1] if ":" in image else ""
+ref = image.split("@", 1)[0]
+tag = ref.rsplit(":", 1)[1] if ":" in ref.rsplit("/", 1)[-1] else ""
 if not tag.endswith("-management"):
     fail(f"REQ-1: image tag '{tag}' does not end with -management")
 if tag in ("latest", "management") or re.fullmatch(r"\d+(-management)?", tag) or not re.match(r"\d+\.\d+", tag):
