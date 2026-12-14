@@ -55,7 +55,7 @@ if [ "${#failures[@]}" -eq 0 ]; then
 
   sql tsqr_communities 'DROP TABLE IF EXISTS backup_probe; CREATE TABLE backup_probe(id int primary key, note text); INSERT INTO backup_probe VALUES (1, $$probe$$)' >/dev/null 2>&1 \
     || fail "probe table could not be created"
-  users_before="$(sql tsqr_autheo 'SELECT count(*) FROM "Users"' 2>/dev/null | tr -d '\r')"
+  users_before="$(sql tsqr_autheo 'SELECT count(*) FROM users' 2>/dev/null | tr -d '\r')"
   [[ "$users_before" =~ ^[0-9]+$ ]] || fail "cannot count users in tsqr_autheo"
 
   bk bash /usr/local/bin/db-backup.sh --once >/dev/null 2>&1 || fail "db-backup.sh --once failed in the backup container"
@@ -74,7 +74,7 @@ if [ "${#failures[@]}" -eq 0 ]; then
 
     rows="$(sql tsqr_communities 'SELECT count(*) FROM backup_probe' 2>/dev/null | tr -d '\r')"
     [ "$rows" = "1" ] || fail "probe table has '${rows:-no}' rows after the restore, expected 1"
-    users_after="$(sql tsqr_autheo 'SELECT count(*) FROM "Users"' 2>/dev/null | tr -d '\r')"
+    users_after="$(sql tsqr_autheo 'SELECT count(*) FROM users' 2>/dev/null | tr -d '\r')"
     [ "$users_after" = "$users_before" ] || fail "users in tsqr_autheo are '$users_after' after the restore, expected '$users_before'"
 
     "${DC[@]}" restart autheo >/dev/null 2>&1 || fail "autheo did not restart"
