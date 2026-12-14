@@ -7,7 +7,7 @@ Feature: Database backup job and restore runbook
     Given the compose file docker-compose.yml
     When I read the settings of the service backup
     Then the image equals the image of the service postgres
-    And the service is on the network "tsqr-net"
+    And the service is on the network "data"
     And the service mounts the named volume "pgbackups"
     And the volume "pgbackups" is declared at the top level and is not "pgdata"
     And the service waits for the service postgres with the condition "service_healthy"

@@ -91,8 +91,8 @@ pg = services.get("postgres") or {}
 if not svc.get("image") or svc.get("image") != pg.get("image"):
     fail(f"REQ-1: backup image '{svc.get('image')}' is not the postgres image '{pg.get('image')}'")
 nets = svc.get("networks") or []
-if "tsqr-net" not in (nets if isinstance(nets, (list, dict)) else []):
-    fail("REQ-1: backup is not on tsqr-net")
+if "data" not in (nets if isinstance(nets, (list, dict)) else []):
+    fail("REQ-1: backup is not on the network data")
 vols = [str(v) for v in svc.get("volumes") or []]
 if not any(v.split(":")[0] == "pgbackups" for v in vols):
     fail("REQ-2: backup does not mount the named volume pgbackups")

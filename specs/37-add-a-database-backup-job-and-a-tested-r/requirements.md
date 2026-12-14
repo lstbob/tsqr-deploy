@@ -1,6 +1,6 @@
 # Requirements
 
-- REQ-1 (ubiquitous): The Compose stack shall define a service backup that uses the same image as the service postgres and runs on the network tsqr-net.
+- REQ-1 (ubiquitous): The Compose stack shall define a service backup that uses the same image as the service postgres and runs on the network data.
 - REQ-2 (ubiquitous): The Compose stack shall store the backup sets of the service backup on the named volume pgbackups, which is declared at the top level and is not the volume pgdata.
 - REQ-3 (ubiquitous): The Compose stack shall run the service backup under the container hardening rules of the stack: a non-root user, a read-only root filesystem, no capabilities, no-new-privileges, a memory limit, the restart policy unless-stopped and a tmpfs at /tmp.
 - REQ-4 (ubiquitous): The Compose stack shall start the service backup only after the service postgres is healthy.

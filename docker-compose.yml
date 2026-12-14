@@ -98,7 +98,7 @@ services:
     mem_limit: 256m
     tmpfs:
       - /tmp:size=64m
-    image: postgres:16
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     container_name: tsqr-backup
     entrypoint: ["bash", "/usr/local/bin/db-backup.sh"]
     depends_on:
@@ -121,7 +121,7 @@ services:
       retries: 3
       start_period: 120s
     networks:
-      - tsqr-net
+      - data
 
   rabbitmq:
     <<: *hardened
