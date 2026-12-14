@@ -27,18 +27,31 @@ Docker Compose orchestration for the full TSQR microservice architecture.
 
 | Service | Tech | Host Port | Internal | Description |
 |---------|------|-----------|----------|-------------|
-| `gateway` | .NET 10 + YARP | **5000** | 8080 | **Single entry point** — routes to autheo, tool-lib, support, UI |
-| `ui` | Next.js 16 / React 19 | — | 3000 | Main user interface (internal, accessed via gateway) |
+| `gateway` | .NET 10 + YARP | **5000** (`127.0.0.1`) | 8080 | **Single entry point** — routes to autheo, tool-lib, support, UI |
+| `ui` | Next.js 16 / React 19 | 3000 (`127.0.0.1`) | 3000 | Main user interface (internal, accessed via gateway) |
 | `autheo` | .NET 10 / Dapper | — | 8080 | Authentication service — JWT issuance + refresh |
 | `tool-lib` | .NET 10 / Dapper | — | 8080 | Tool library API (internal, not exposed) |
 | `support` | .NET 10 / Dapper | — | 8080 | Support backend — tickets, uptime, contact (internal) |
 | `learning` | .NET 10 / Dapper | — | 8080 | Learning API (internal, reached only through the gateway at `/api/learning`; port 5100 is for local runs only) |
-| `support-ui` | Angular 20 / nginx | **4200** | 80 | Support portal frontend (standalone, proxies /api to support backend) |
-| `postgres` | PostgreSQL 16 | 5432 | 5432 | Database — one database per service (exposed for admin tools only) |
+| `support-ui` | Angular 20 / nginx | **4200** (`127.0.0.1`) | 80 | Support portal frontend (standalone, proxies /api to support backend) |
+| `postgres` | PostgreSQL 16 | 5432 (`127.0.0.1`) | 5432 | Database — one database per service (exposed for admin tools only) |
 | `backup` | PostgreSQL 16 client tools | — | — | Writes a `pg_dump -Fc` dump of every database to the `pgbackups` volume on a schedule. See [Backup and restore](#backup-and-restore) |
-| `rabbitmq` | RabbitMQ 4.1 (management) | 15672 (loopback) | 5672, 15672 | Message broker for integration events. AMQP is reachable only as `rabbitmq:5672` on `tsqr-net`; the management UI is at `http://localhost:15672` on the host only for local development |
+| `rabbitmq` | RabbitMQ 4.1 (management) | 15672 (loopback) | 5672, 15672 | Message broker for integration events. AMQP is reachable only as `rabbitmq:5672` on the `data` network; the management UI is at `http://localhost:15672` on the host only for local development |
 
 Services that use RabbitMQ must declare `rabbitmq: condition: service_healthy` under `depends_on`. After an update, add `RABBITMQ_USER` and `RABBITMQ_PASSWORD` to your `.env`; compose stops without the password.
+
+## Networks
+
+The compose stack has four networks.
+
+| Network | Internal | Members |
+|---------|----------|---------|
+| `edge` | no | `gateway`, `ui`, `support-ui` |
+| `backend` | no | `gateway`, `support-ui` and the domain services |
+| `data` | yes | the domain services, `postgres`, `rabbitmq` |
+| `admin` | no | `postgres`, `rabbitmq` (host admin ports only) |
+
+The published ports 5000, 3000, 4200, 5432 and 15672 listen on `127.0.0.1` only. The `ui` container is on `edge` only, so it cannot reach `postgres:5432`. To reach the stack from another machine, use an SSH tunnel or a reverse proxy.
 
 ## Request Flow
 
@@ -78,14 +91,38 @@ of the reusable workflows in this repository:
 - `dotnet-ci.yml` — restores, builds, and tests a .NET solution, and
   optionally builds/pushes a Docker image. The optional input `pack-directory`
   packs every project under that directory into NuGet packages after the tests
-  and fails when no package is produced. Restore and the Docker build read
-  the shared `TSQR.*` NuGet packages from GitHub Packages.
+  and fails when no package is produced. The workflow fails when a package in
+  the solution, direct or transitive, has a known vulnerability, and when the
+  build reports a compiler warning. Set the input `warnings-as-errors` to
+  `false` to allow warnings. Restore and the Docker build read the shared
+  `TSQR.*` NuGet packages from GitHub Packages.
 - `node-ci.yml` — installs, optionally lints/tests, builds a Node app, and
   optionally builds/pushes a Docker image.
 - `ci.yml` — validates this repository's Docker Compose configuration.
 
 Images are built on pull requests and pushed to GHCR only on pushes to each
 repository's default branch for services that opt in with `push-image: true`.
+
+### Supply chain
+
+- Pin every image by digest (`name:tag@sha256:<64 hex>`) and every action by
+  commit SHA (`owner/repo@<40 hex> # vX`). Get an image digest with
+  `docker buildx imagetools inspect <image>` and use the digest of the index.
+  Get an action SHA with `git ls-remote https://github.com/<owner>/<repo>.git <tag>`.
+- `.github/dependabot.yml` opens weekly update PRs against `develop` for
+  GitHub Actions, Docker Compose and NuGet. `templates/dependabot/dotnet.yml`
+  and `templates/dependabot/node.yml` hold the same setup for the service
+  repositories. Copy the file to `.github/dependabot.yml` in each repository.
+- The reusable workflows run a `codeql` job and scan the built image with
+  Trivy. The scan fails the job on a HIGH or CRITICAL vulnerability that has a fix.
+- Jobs get `packages: read`. Only the job `publish-image` has `packages: write`,
+  and it runs only for a push to the default branch with `push-image: true`.
+- A caller workflow must give `actions: read` and `security-events: write` (for
+  `codeql`) and `packages: write` (for `publish-image`) to the called workflow. Call the
+  reusable workflows by a tag or a commit SHA, not `@main`.
+- Rollout order: merge the caller PRs that add `actions: read` and
+  `security-events: write` before you release this change to `main`.
+- `bash e2e/checks/supply-chain.sh` checks these rules.
 
 ## Access
 
@@ -96,7 +133,7 @@ repository's default branch for services that opt in with `push-image: true`.
 | http://localhost:5000/portal | **Portal hub** — authenticated tool library management |
 | http://localhost:5000/api/auth/health | Autheo health check |
 | http://localhost:4200 | **Support Portal** — tickets, uptime, contact (standalone) |
-| http://localhost:5432 | PostgreSQL (direct, for admin tools) |
+| 127.0.0.1:5432 | PostgreSQL (direct, for admin tools) |
 
 ## Default admin account
 

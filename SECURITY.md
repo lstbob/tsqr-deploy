@@ -135,6 +135,7 @@ The volume `pgbackups` holds a full copy of the sensitive guest, donor and membe
   verifiers fail fast if the RSA public key is missing or invalid. Tool-lib also
   fails fast when its connection string is missing — all intentional (fail
   closed).
+- The ports 5000, 3000 and 4200 bind to `127.0.0.1`. The networks are `edge`, `backend`, `data` (internal) and `admin`. The `ui` container cannot reach Postgres.
 - Postgres is published on `127.0.0.1:5432` only (host-local admin access), not
   on all interfaces.
 - Pre-existing, out of scope for this security pass: the compose file has a
