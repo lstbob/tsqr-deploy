@@ -37,6 +37,11 @@ on:
         required: false
         type: string
         default: develop
+      warnings-as-errors:
+        description: Fail the build on compiler warnings. Set to false to allow warnings.
+        required: false
+        type: boolean
+        default: true
     secrets:
       TSQR_REPOS_TOKEN:
         description: Read token for the private tsqr repositories. The e2e job needs it to clone them.
@@ -74,8 +79,34 @@ jobs:
           GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: dotnet restore "${{ inputs.solution }}" --disable-parallel
 
+      - name: Check for vulnerable packages
+        env:
+          GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOLUTION: ${{ inputs.solution }}
+          DOTNET_CLI_UI_LANGUAGE: en
+        run: |
+          rc=0
+          out="$(dotnet list "$SOLUTION" package --vulnerable --include-transitive 2>&1)" || rc=$?
+          echo "$out"
+          if [ "$rc" -ne 0 ]; then
+            echo "dotnet list package failed with exit code $rc." >&2
+            exit 1
+          fi
+          if grep -qE 'NU1900|has the following vulnerable packages' <<< "$out"; then
+            echo "The solution has vulnerable packages, or the vulnerability data cannot be read (NU1900). Update the packages and run the build again." >&2
+            exit 1
+          fi
+
       - name: Build
-        run: dotnet build "${{ inputs.solution }}" -c Release --no-restore
+        env:
+          SOLUTION: ${{ inputs.solution }}
+          WARNINGS_AS_ERRORS: ${{ inputs.warnings-as-errors }}
+        run: |
+          args=()
+          if [ "$WARNINGS_AS_ERRORS" = "true" ]; then
+            args+=(-warnaserror)
+          fi
+          dotnet build "$SOLUTION" -c Release --no-restore "${args[@]}"
 
       - name: Test
         env:
