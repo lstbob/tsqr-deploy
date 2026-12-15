@@ -28,7 +28,7 @@ services:
     tmpfs:
       - /tmp:size=64m
       - "/var/run/postgresql:uid=999,gid=999"
-    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     container_name: tsqr-postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -99,7 +99,7 @@ services:
     mem_limit: 256m
     tmpfs:
       - /tmp:size=64m
-    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     container_name: tsqr-backup
     entrypoint: ["bash", "/usr/local/bin/db-backup.sh"]
     depends_on:
