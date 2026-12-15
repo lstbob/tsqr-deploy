@@ -35,6 +35,7 @@ Docker Compose orchestration for the full TSQR microservice architecture.
 | `learning` | .NET 10 / Dapper | — | 8080 | Learning API (internal, reached only through the gateway at `/api/learning`; port 5100 is for local runs only) |
 | `support-ui` | Angular 20 / nginx | **4200** (`127.0.0.1`) | 80 | Support portal frontend (standalone, proxies /api to support backend) |
 | `postgres` | PostgreSQL 16 | 5432 (`127.0.0.1`) | 5432 | Database — one database per service (exposed for admin tools only) |
+| `backup` | PostgreSQL 16 client tools | — | — | Writes a `pg_dump -Fc` dump of every database to the `pgbackups` volume on a schedule. See [Backup and restore](#backup-and-restore) |
 | `rabbitmq` | RabbitMQ 4.1 (management) | 15672 (loopback) | 5672, 15672 | Message broker for integration events. AMQP is reachable only as `rabbitmq:5672` on the `data` network; the management UI is at `http://localhost:15672` on the host only for local development |
 
 Services that use RabbitMQ must declare `rabbitmq: condition: service_healthy` under `depends_on`. After an update, add `RABBITMQ_USER` and `RABBITMQ_PASSWORD` to your `.env`; compose stops without the password.
@@ -230,6 +231,7 @@ Every service container runs as a user that is not root. The settings are in `do
 | Service | User id | Memory limit | tmpfs paths |
 |---|---|---|---|
 | `postgres` | 999 | 1g | `/tmp`, `/var/run/postgresql` |
+| `backup` | 999 | 256m | `/tmp` (64m) |
 | `rabbitmq` | 999 | 512m | `/tmp` (64m) |
 | `tool-lib`, `autheo`, `support`, `soup-kitchen`, `communities`, `learning`, `gateway` | 1654 | 512m | `/tmp` (64m) |
 | `identity` | 1654 | 512m | `/tmp` (64m), `/app/avatars` (64m) |
@@ -281,8 +283,50 @@ To run the e2e tests in the shared CI workflows, see `e2e/README.md`.
 
 ```bash
 docker compose down       # stop services
-docker compose down -v    # stop + delete database data
+docker compose down -v    # stop + delete database data AND the backups
 ```
+
+**Caution:** `docker compose down -v` deletes the volume `pgbackups` with all backup sets, together with `pgdata`. To restore, remove only `pgdata`. See [Backup and restore](#backup-and-restore).
+
+## Backup and restore
+
+The service `backup` runs `pg_dump -Fc` for every database (except `postgres` and the templates) when it starts, and then every `BACKUP_INTERVAL_SECONDS`. Each run writes a folder named with the UTC time (for example `20261212T180000Z`) on the volume `pgbackups`. After a complete run, the job deletes the oldest folders until `BACKUP_RETENTION_COUNT` remain. If a dump fails, the job keeps no partial folder and deletes no older set. The health check of `backup` fails when the last success is older than twice the interval.
+
+The volume `pgbackups` is on the same host and disk as `pgdata`. Copy a set off the host, because a host failure loses both.
+
+List the sets:
+
+```bash
+docker compose exec backup ls -1 /var/lib/postgresql/data
+```
+
+Run a backup now:
+
+```bash
+docker compose exec backup bash /usr/local/bin/db-backup.sh --once
+```
+
+### Restore into an empty stack
+
+**Caution:** `docker compose down -v` deletes the volume `pgbackups` and all backup sets. Remove only the volume `pgdata`. Copy a set off the host first.
+
+1. Stop the stack: `docker compose down`
+2. Find the volume with `docker volume ls`, and remove only the `pgdata` volume of the project: `docker volume rm <project>_pgdata`
+3. Start only PostgreSQL. The init scripts create the roles, the databases, the schema and the admin: `docker compose up -d --wait postgres`
+4. Choose a set `<stamp>`. Do not start the service `backup` yet: its first backup of the new empty databases deletes the oldest sets. Restore every dump of the set in a one-off container that runs no backup:
+
+   ```bash
+   docker compose run --rm --no-deps --entrypoint bash backup -c 'for f in /var/lib/postgresql/data/<stamp>/*.dump; do db=$(basename "$f" .dump); pg_restore --clean --if-exists --no-password -d "$db" "$f" || exit 1; done'
+   ```
+
+5. Start the stack: `docker compose up -d --wait`. The service `backup` starts and writes a first backup of the restored data.
+6. Make sure `curl -sf http://localhost:5000/api/auth/health` returns status 200, and sign in as the admin.
+
+### Restore test
+
+- Date: 2026-12-12
+- Set: `20261212T151918Z` (7 dumps)
+- Result: passed for the database layer. A probe table in `tsqr_communities` was lost when the `pgdata` volume was removed. After the restore commands it was back with its row, and `pg_restore` exited with code 0 for all seven dumps. The test stack held only `postgres` and `backup`, because the service repositories were not present. The start of the services (start the stack and the health check) was not run. A full-stack run is still open.
 
 ## Viewing Logs
 
@@ -303,6 +347,7 @@ Key environment variables (set in `.env`):
 |----------|-------------|
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` | PostgreSQL superuser credentials |
 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | RabbitMQ default user and password. The password is required and only applies when the `rabbitmqdata` volume is first created |
+| `BACKUP_INTERVAL_SECONDS` / `BACKUP_RETENTION_COUNT` | Seconds between two backups (default `86400`) and the number of backup sets to keep (default `7`). Both must be positive integers |
 | `TSQR_OWNER_PASSWORD` / `<SERVICE>_DB_PASSWORD` | Passwords of the owner role and of each service role |
 | `TOOL_LIB_CONNECTION` | tool-lib → PostgreSQL connection string |
 | `AUTHEO_CONNECTION` | autheo → PostgreSQL connection string |

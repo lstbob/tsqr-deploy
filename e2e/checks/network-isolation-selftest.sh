@@ -49,6 +49,9 @@ services:
   rabbitmq:
     image: x
     networks: [data, admin]
+  backup:
+    image: x
+    networks: [data]
   tool-lib:
     image: x
     networks: [backend, data]

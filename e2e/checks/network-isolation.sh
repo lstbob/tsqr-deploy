@@ -28,6 +28,7 @@ MEMBERSHIP = {
     "support-ui": {"edge", "backend"},
     "postgres": {"data", "admin"},
     "rabbitmq": {"data", "admin"},
+    "backup": {"data"},
 }
 for name in ("tool-lib", "autheo", "identity", "support", "soup-kitchen", "communities", "learning"):
     MEMBERSHIP[name] = {"backend", "data"}
