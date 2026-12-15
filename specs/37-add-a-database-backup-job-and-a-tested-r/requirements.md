@@ -1,0 +1,23 @@
+# Requirements
+
+- REQ-1 (ubiquitous): The Compose stack shall define a service backup that uses the same image as the service postgres and runs on the network data.
+- REQ-2 (ubiquitous): The Compose stack shall store the backup sets of the service backup on the named volume pgbackups, which is declared at the top level and is not the volume pgdata.
+- REQ-3 (ubiquitous): The Compose stack shall run the service backup under the container hardening rules of the stack: a non-root user, a read-only root filesystem, no capabilities, no-new-privileges, a memory limit, the restart policy unless-stopped and a tmpfs at /tmp.
+- REQ-4 (ubiquitous): The Compose stack shall start the service backup only after the service postgres is healthy.
+- REQ-5 (ubiquitous): The Compose stack shall read the database user and password of the service backup from the variables POSTGRES_USER and POSTGRES_PASSWORD of the .env file.
+- REQ-6 (ubiquitous): The Compose stack shall read the backup interval and the retention count from BACKUP_INTERVAL_SECONDS (default 86400) and BACKUP_RETENTION_COUNT (default 7).
+- REQ-7 (event): When the backup job runs, the backup job shall write one pg_dump -Fc dump for every non-template database except postgres into a new folder named with the UTC timestamp.
+- REQ-8 (event): When the backup job completes a backup set, the backup job shall delete the oldest sets until only BACKUP_RETENTION_COUNT sets remain.
+- REQ-9 (unwanted): If a dump fails, then the backup job shall exit with a non-zero code, keep no incomplete set and delete no older set.
+- REQ-10 (unwanted): If BACKUP_INTERVAL_SECONDS or BACKUP_RETENTION_COUNT is not a positive integer, then the backup job shall exit with a non-zero code before it writes a dump.
+- REQ-11 (state): While the service backup runs, the backup job shall repeat the backup every BACKUP_INTERVAL_SECONDS seconds, starting at the container start.
+- REQ-12 (unwanted): If the last successful backup is older than twice BACKUP_INTERVAL_SECONDS, then the Compose stack shall report the service backup as unhealthy.
+- REQ-13 (ubiquitous): The README shall contain a restore runbook that restores a backup set into an empty stack and warns that docker compose down -v deletes the volume pgbackups.
+- REQ-14 (ubiquitous): The README shall record the date and the result of one real test of the restore runbook.
+- REQ-15 (event): When the restore commands of the runbook run for a backup set, the Compose stack shall return each database to the state it had when the set was written.
+- REQ-16 (event): When the services restart after a restore, the Compose stack shall report the service autheo as healthy.
+- REQ-17 (ubiquitous): The Compose stack shall set no fixed container name for the service backup in the e2e override file.
+- REQ-18 (ubiquitous): The documentation shall state in SECURITY.md that the volume pgbackups holds a full copy of the sensitive data and needs the same protection as the volume pgdata.
+- REQ-19 (ubiquitous): The Compose stack shall hold no literal password for the service backup in any committed file.
+- REQ-20 (ubiquitous): The .env.example file shall document the variables BACKUP_INTERVAL_SECONDS and BACKUP_RETENTION_COUNT.
+- REQ-21 (event): When the services restart after a restore, the gateway shall answer /api/auth/health with status 200.
