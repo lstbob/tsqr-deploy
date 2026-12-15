@@ -191,7 +191,8 @@ docker compose exec -T postgres sh -c '
     /docker-entrypoint-initdb.d/30-learning.sql \
     /docker-entrypoint-initdb.d/31-tool-library-not-returned-status.sql \
     /docker-entrypoint-initdb.d/32-tool-library-member-access-request.sql \
-    /docker-entrypoint-initdb.d/33-soup-kitchen-volunteer-subject.sql; do
+    /docker-entrypoint-initdb.d/33-soup-kitchen-volunteer-subject.sql \
+    /docker-entrypoint-initdb.d/34-tool-library-fine-accounts.sql; do
     psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -f "$f"
   done
 '
@@ -200,6 +201,10 @@ docker compose exec -T postgres sh -c '
 These scripts only add missing columns, constraints and tables, replace the
 old non-unique geography indexes with unique ones, and seed missing default
 policies; they never drop data and can be run more than once.
+
+The script `34-tool-library-fine-accounts.sql` creates the fine ledger tables.
+It also adds one Accrued entry in `EUR` for each existing fine, so each fine
+stays owed. A second run adds no row.
 
 After the upgrade, change each `*_CONNECTION` in `.env` to the role and
 password variable of `.env.example` and restart the services.
