@@ -368,11 +368,18 @@ else:
         fail(f"REQ-11: loop mode ended with code {rc} instead of running on")
     if len(dumps) != 2 or not [e for e in os.listdir(bdir) if STAMP.match(e)]:
         fail(f"REQ-11: loop mode did not run exactly one backup at start: {dumps}")
-    rc, out, bdir, dumps, _ = run([], {"BACKUP_INTERVAL_SECONDS": "1", "FAKE_FAIL_DB": "tsqr_support"}, timeout=4)
+    rc, out, bdir, dumps, _ = run([], {"BACKUP_INTERVAL_SECONDS": "1", "BACKUP_RETENTION_COUNT": "3", "FAKE_FAIL_DB": "tsqr_support"}, timeout=4, sets=OLD)
     if rc != 124:
         fail(f"REQ-11: a failed backup ended the loop with code {rc}")
     if len(dumps) < 4:
         fail(f"REQ-11: the loop did not repeat after a failed backup ({len(dumps)} pg_dump calls)")
+    left = sorted(os.listdir(bdir))
+    if [e for e in left if not e.startswith(".")] != OLD:
+        fail(f"REQ-11: loop mode with failing dumps left {left} instead of the old sets")
+    if any(e.startswith(".partial-") for e in left):
+        fail("REQ-11: loop mode with failing dumps left a .partial-* folder")
+    if ".last-success" in left:
+        fail("REQ-11: loop mode with failing dumps wrote .last-success")
 
     # REQ-12
     for age, want in ((150, 0), (250, 1)):

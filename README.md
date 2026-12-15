@@ -321,7 +321,7 @@ docker compose exec backup bash /usr/local/bin/db-backup.sh --once
 
 - Date: 2026-12-12
 - Set: `20261212T151918Z` (7 dumps)
-- Result: passed for the database layer. A probe table in `tsqr_communities` was lost when the `pgdata` volume was removed. After the restore commands it was back with its row, and `pg_restore` exited with code 0 for all seven dumps. The test stack held only `postgres` and `backup`, because the service repositories were not present. The start of the services (start the stack and the health check) was not run; A full-stack run is still open.
+- Result: passed for the database layer. A probe table in `tsqr_communities` was lost when the `pgdata` volume was removed. After the restore commands it was back with its row, and `pg_restore` exited with code 0 for all seven dumps. The test stack held only `postgres` and `backup`, because the service repositories were not present. The start of the services (start the stack and the health check) was not run. A full-stack run is still open.
 
 ## Viewing Logs
 
