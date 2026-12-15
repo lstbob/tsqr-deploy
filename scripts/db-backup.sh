@@ -22,16 +22,17 @@ backup_once() (
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   work="$BACKUP_DIR/.partial-$stamp"
   trap 'rm -rf "$work"' EXIT
-  mkdir -p "$work"
+  mkdir -p "$work" || exit 1
 
   local dbs
-  dbs="$(psql -d postgres -Atqc "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' ORDER BY datname")"
+  dbs="$(psql -d postgres -Atqc "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' ORDER BY datname")" || exit 1
+  [ -n "$dbs" ] || exit 1
   for db in $dbs; do
-    pg_dump -Fc -d "$db" -f "$work/$db.dump"
+    pg_dump -Fc -d "$db" -f "$work/$db.dump" || exit 1
   done
 
-  mv "$work" "$BACKUP_DIR/$stamp"
-  touch "$BACKUP_DIR/.last-success"
+  mv "$work" "$BACKUP_DIR/$stamp" || exit 1
+  touch "$BACKUP_DIR/.last-success" || exit 1
   echo "backup set $stamp written"
 
   local sets surplus
@@ -39,7 +40,7 @@ backup_once() (
   surplus=$(( $(printf '%s\n' "$sets" | grep -c . || true) - BACKUP_RETENTION_COUNT ))
   if [ "$surplus" -gt 0 ]; then
     printf '%s\n' "$sets" | head -n "$surplus" | while read -r old; do
-      rm -rf "${BACKUP_DIR:?}/$old"
+      rm -rf "${BACKUP_DIR:?}/$old" || exit 1
     done
   fi
 )

@@ -31,7 +31,10 @@ finish() {
 }
 
 bk() { "${DC[@]}" exec -T backup "$@"; }
-sql() { local db="$1"; shift; bk psql -d "$db" -v ON_ERROR_STOP=1 -Atqc "$*"; }
+sql() {
+  local db="$1"; shift
+  "${DC[@]}" exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$1" -v ON_ERROR_STOP=1 -Atqc "$2"' sh "$db" "$*"
+}
 
 wait_healthy() {
   local svc="$1" limit="$2" cid health i
@@ -69,8 +72,12 @@ if [ "${#failures[@]}" -eq 0 ]; then
       || fail "pg_restore --list cannot read every dump"
 
     sql tsqr_communities 'DROP TABLE backup_probe' >/dev/null 2>&1 || fail "probe table could not be dropped"
-    bk bash -c "for f in '$newest'/*.dump; do db=\$(basename \"\$f\" .dump); pg_restore --clean --if-exists --no-password -d \"\$db\" \"\$f\" || exit 1; done" >/dev/null 2>&1 \
+    stamp="$(basename "$newest")"
+    "${DC[@]}" stop backup >/dev/null 2>&1 || fail "backup did not stop before the restore"
+    "${DC[@]}" run --rm --no-deps -T --entrypoint bash backup -c "for f in $DIR/$stamp/*.dump; do db=\$(basename \"\$f\" .dump); pg_restore --clean --if-exists --no-password -d \"\$db\" \"\$f\" || exit 1; done" >/dev/null 2>&1 \
       || fail "the runbook restore commands failed"
+    sets_after="$("${DC[@]}" run --rm --no-deps -T --entrypoint bash backup -c "ls -1 $DIR | grep -cE '^[0-9]{8}T[0-9]{6}Z\$'" 2>/dev/null | tr -d '\r ')"
+    [[ "$sets_after" =~ ^[0-9]+$ ]] && [ "$sets_after" -ge 1 ] || fail "backup sets are gone after the restore"
 
     rows="$(sql tsqr_communities 'SELECT count(*) FROM backup_probe' 2>/dev/null | tr -d '\r')"
     [ "$rows" = "1" ] || fail "probe table has '${rows:-no}' rows after the restore, expected 1"
@@ -89,6 +96,7 @@ if [ "${#failures[@]}" -eq 0 ]; then
     [ "$code" = "200" ] || fail "gateway /api/auth/health answers $code after the restore, expected 200"
 
     sql tsqr_communities 'DROP TABLE IF EXISTS backup_probe' >/dev/null 2>&1
+    "${DC[@]}" up -d --wait backup >/dev/null 2>&1 || fail "backup did not start again after the restore"
   fi
 fi
 

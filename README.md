@@ -308,21 +308,20 @@ docker compose exec backup bash /usr/local/bin/db-backup.sh --once
 1. Stop the stack: `docker compose down`
 2. Find the volume with `docker volume ls`, and remove only the `pgdata` volume of the project: `docker volume rm <project>_pgdata`
 3. Start only PostgreSQL. The init scripts create the roles, the databases, the schema and the admin: `docker compose up -d --wait postgres`
-4. Start `backup`: `docker compose up -d --no-deps backup`
-5. Choose a set `<stamp>` from the list, and restore every dump of it:
+4. Choose a set `<stamp>`. Do not start the service `backup` yet: its first backup of the new empty databases deletes the oldest sets. Restore every dump of the set in a one-off container that runs no backup:
 
    ```bash
-   docker compose exec backup bash -c 'for f in /var/lib/postgresql/data/<stamp>/*.dump; do db=$(basename "$f" .dump); pg_restore --clean --if-exists --no-password -d "$db" "$f" || exit 1; done'
+   docker compose run --rm --no-deps --entrypoint bash backup -c 'for f in /var/lib/postgresql/data/<stamp>/*.dump; do db=$(basename "$f" .dump); pg_restore --clean --if-exists --no-password -d "$db" "$f" || exit 1; done'
    ```
 
-6. Start the stack: `docker compose up -d --wait`
-7. Make sure `curl -sf http://localhost:5000/api/auth/health` returns status 200, and sign in as the admin.
+5. Start the stack: `docker compose up -d --wait`. The service `backup` starts and writes a first backup of the restored data.
+6. Make sure `curl -sf http://localhost:5000/api/auth/health` returns status 200, and sign in as the admin.
 
 ### Restore test
 
 - Date: 2026-12-12
 - Set: `20261212T151918Z` (7 dumps)
-- Result: passed for the database layer. A probe table in `tsqr_communities` was lost when the `pgdata` volume was removed. After steps 1 to 5 it was back with its row, and `pg_restore` exited with code 0 for all seven dumps. The test stack held only `postgres` and `backup`, because the service repositories were not present. The start of the services (steps 6 and 7) was not run in this test.
+- Result: passed for the database layer. A probe table in `tsqr_communities` was lost when the `pgdata` volume was removed. After the restore commands it was back with its row, and `pg_restore` exited with code 0 for all seven dumps. The test stack held only `postgres` and `backup`, because the service repositories were not present. The start of the services (start the stack and the health check) was not run; A full-stack run is still open.
 
 ## Viewing Logs
 
