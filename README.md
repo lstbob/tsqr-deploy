@@ -194,7 +194,8 @@ docker compose exec -T postgres sh -c '
     /docker-entrypoint-initdb.d/32-tool-library-member-access-request.sql \
     /docker-entrypoint-initdb.d/33-soup-kitchen-volunteer-subject.sql \
     /docker-entrypoint-initdb.d/34-tool-library-fine-accounts.sql \
-    /docker-entrypoint-initdb.d/35-autheo-login-attempts.sql; do
+    /docker-entrypoint-initdb.d/35-autheo-login-attempts.sql \
+    /docker-entrypoint-initdb.d/41-autheo-community-membership.sql; do
     psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -f "$f"
   done
 '
@@ -210,6 +211,11 @@ stays owed. A second run adds no row.
 
 The script `35-autheo-login-attempts.sql` creates the autheo table
 `login_attempts`, which stores the sign-in failure counter. It adds no row.
+
+The script `41-autheo-community-membership.sql` creates the autheo tables
+`community_memberships` and `processed_integration_events`. autheo takes the
+`community_id` claim from them. The script adds no row. To fill the tables from
+the Tool Library, run `scripts/backfill-community-memberships.sh` in `tsqr-autheo`.
 
 After the upgrade, change each `*_CONNECTION` in `.env` to the role and
 password variable of `.env.example` and restart the services.
