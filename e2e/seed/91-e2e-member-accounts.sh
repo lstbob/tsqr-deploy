@@ -1,5 +1,5 @@
 #!/bin/bash
-# E2E only: Tool Library members 101-106 and 201 (community 2) and sign-in accounts linked to them.
+# E2E only: Tool Library members 101-106 and 201 (community 2), sign-in accounts linked to them, and their autheo community memberships.
 # Each account has the admin password of the run.
 set -e
 
@@ -43,4 +43,13 @@ INSERT INTO Users (Id, Email, PasswordHash, FullName, RoleName, IsActive, IsEmai
     ('e2e00000-0000-0000-0000-000000000201', 'community2@townssquare.local', :'hash', 'E2E Community2 Staff', 'Admin', TRUE, TRUE, now(), now(), NULL),
     ('e2e00000-0000-0000-0000-0000000000fe', 'nocommunity@townssquare.local', :'hash', 'E2E No Community Admin', 'Admin', TRUE, TRUE, now(), now(), NULL)
 ON CONFLICT (Email) DO NOTHING;
+
+INSERT INTO community_memberships (user_id, community_id, joined_at) VALUES
+    ('e2e00000-0000-0000-0000-000000000101', 1, now()),
+    ('e2e00000-0000-0000-0000-000000000102', 1, now()),
+    ('e2e00000-0000-0000-0000-000000000103', 1, now()),
+    ('e2e00000-0000-0000-0000-000000000104', 1, now()),
+    ('e2e00000-0000-0000-0000-000000000105', 1, now()),
+    ('e2e00000-0000-0000-0000-000000000201', 2, now())
+ON CONFLICT (user_id, community_id) DO NOTHING;
 EOSQL

@@ -4,3 +4,9 @@
 INSERT INTO MemberAccounts (MemberId, AuthSubject)
 VALUES (1, '11111111-1111-1111-1111-111111111111')
 ON CONFLICT DO NOTHING;
+
+\connect tsqr_autheo
+
+INSERT INTO community_memberships (user_id, community_id, joined_at)
+VALUES ('11111111-1111-1111-1111-111111111111', 1, now())
+ON CONFLICT (user_id, community_id) DO NOTHING;
