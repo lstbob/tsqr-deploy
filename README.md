@@ -195,6 +195,7 @@ docker compose exec -T postgres sh -c '
     /docker-entrypoint-initdb.d/33-soup-kitchen-volunteer-subject.sql \
     /docker-entrypoint-initdb.d/34-tool-library-fine-accounts.sql \
     /docker-entrypoint-initdb.d/35-autheo-login-attempts.sql \
+    /docker-entrypoint-initdb.d/36-tool-library-reminders.sql \
     /docker-entrypoint-initdb.d/41-autheo-community-membership.sql; do
     psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -f "$f"
   done
@@ -211,6 +212,10 @@ stays owed. A second run adds no row.
 
 The script `35-autheo-login-attempts.sql` creates the autheo table
 `login_attempts`, which stores the sign-in failure counter. It adds no row.
+
+The script `36-tool-library-reminders.sql` adds the columns
+`Reservations.PickupReminderSentAt` and `Loans.ReturnReminderSentAt`. They record
+that a reminder was sent, so each reminder is sent only one time. It adds no row.
 
 The script `41-autheo-community-membership.sql` creates the autheo tables
 `community_memberships` and `processed_integration_events`. autheo takes the
