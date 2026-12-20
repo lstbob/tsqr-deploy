@@ -87,6 +87,8 @@ services:
       - ./infra/36-tool-library-reminders.sql:/docker-entrypoint-initdb.d/36-tool-library-reminders.sql:ro
       - ./infra/40-autheo-admin.sh:/docker-entrypoint-initdb.d/40-autheo-admin.sh:ro
       - ./infra/41-autheo-community-membership.sql:/docker-entrypoint-initdb.d/41-autheo-community-membership.sql:ro
+      - ./infra/99-schema-baseline.sh:/docker-entrypoint-initdb.d/99-schema-baseline.sh:ro
+      - ./migrations:/migrations:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d postgres"]
       interval: 5s

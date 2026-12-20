@@ -118,7 +118,7 @@ for db in "${DBS[@]}"; do
   owner="$(psql_db "$db" -c "select tableowner from pg_tables where tablename = '_SchemaVersions'" 2>&1)"
   [ "$owner" = "tsqr_owner" ] || fail "$S_OWNER: $db has the owner '$owner'"
 
-  role="$(printf '%s' "$db" | sed 's/^tsqr_//')_app"
+  role="${db}_app"
   [ "$db" = tsqr_tool_library ] && role=tsqr_tool_lib_app
   priv="$(psql_db "$db" -c "select count(*) from unnest(array['SELECT','INSERT','UPDATE','DELETE']) p where has_table_privilege('$role', 'public.\"_SchemaVersions\"', p)" 2>&1)"
   [ "$priv" = "0" ] || fail "$S_ROLE: $role has $priv of SELECT, INSERT, UPDATE, DELETE on _SchemaVersions in $db"
