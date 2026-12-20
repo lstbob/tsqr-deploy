@@ -27,6 +27,7 @@ INNER JOIN (VALUES
     ('Admin', 'reservations.complete'),
     ('Admin', 'tools.manage'),
     ('Admin', 'tools.operate'),
+    ('Admin', 'tools.borrow'),
     ('Admin', 'loans.manage'),
     ('Admin', 'communities.manage'),
     ('Admin', 'geography.manage'),
@@ -37,11 +38,14 @@ INNER JOIN (VALUES
     ('LocationCoordinator', 'reservations.complete'),
     ('LocationCoordinator', 'tools.manage'),
     ('LocationCoordinator', 'tools.operate'),
+    ('LocationCoordinator', 'tools.borrow'),
     ('LocationCoordinator', 'communities.manage'),
     ('LocationCoordinator', 'support.manage'),
     ('Repairman', 'reservations.self-service'),
     ('Repairman', 'reservations.confirm-pickup'),
     ('Repairman', 'tools.operate'),
-    ('Regular', 'reservations.self-service')
+    ('Repairman', 'tools.borrow'),
+    ('Regular', 'reservations.self-service'),
+    ('Regular', 'tools.borrow')
 ) AS p(RoleName, Permission) ON p.RoleName = r.Name
 ON CONFLICT (RoleId, Permission) DO NOTHING;
