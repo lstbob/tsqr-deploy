@@ -1,0 +1,6 @@
+01-create-dbs.sh
+07-communities.sql
+14-communities-hardening.sql
+24-communities-slug-unique.sql
+28-communities-natural-key-unique.sql
+29-service-roles.sql
