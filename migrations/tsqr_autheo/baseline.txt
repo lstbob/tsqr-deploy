@@ -1,0 +1,8 @@
+01-create-dbs.sh
+03-autheo.sql
+19-autheo-drop-memberid.sql
+22-autheo-schema-hardening.sql
+29-service-roles.sql
+35-autheo-login-attempts.sql
+40-autheo-admin.sh
+41-autheo-community-membership.sql

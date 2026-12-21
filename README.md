@@ -222,6 +222,19 @@ The script `41-autheo-community-membership.sql` creates the autheo tables
 `community_id` claim from them. The script adds no row. To fill the tables from
 the Tool Library, run `scripts/backfill-community-memberships.sh` in `tsqr-autheo`.
 
+3. Record the legacy scripts as applied in the `"_SchemaVersions"` table of each
+   database:
+
+```bash
+docker compose exec -T postgres bash /docker-entrypoint-initdb.d/99-schema-baseline.sh
+```
+
+   Run this step after the retrofit scripts. The script reads
+   `migrations/<database>/baseline.txt`, adds the missing rows and changes no
+   existing row, so a fresh stack and an existing stack end with the same rows.
+   The runner is DbUp; see `docs/adr/0001-migration-runner.md`. A new script in
+   `infra/` must also be added to a `baseline.txt`.
+
 After the upgrade, change each `*_CONNECTION` in `.env` to the role and
 password variable of `.env.example` and restart the services.
 
