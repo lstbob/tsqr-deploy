@@ -66,8 +66,9 @@ run_migrate() {
 mk_probe() {
   local dir="$WORK/$1"
   rm -rf "$dir"
-  mkdir -p "$dir/tsqr_support"
+  mkdir -p "$dir/tsqr_support" "$dir/tsqr_autheo"
   cp "$ROOT/migrations/tsqr_support/"* "$dir/tsqr_support/"
+  cp "$ROOT/migrations/tsqr_autheo/"* "$dir/tsqr_autheo/"
   echo "$dir"
 }
 
@@ -86,6 +87,7 @@ dump_all() {
 }
 
 cleanup() {
+  psql_db tsqr_autheo -c "delete from \"_SchemaVersions\" where scriptname ~ '^(8|9)[0-9]{3}_probe'" >/dev/null 2>&1
   psql_db tsqr_support -c "drop table if exists migrate_probe, migrate_probe_create; delete from \"_SchemaVersions\" where scriptname ~ '^(8|9)[0-9]{3}_probe' or scriptname = '0002_probe_listed.sql'" >/dev/null 2>&1
   "${DC[@]}" start postgres >/dev/null 2>&1
   wait_postgres
@@ -96,9 +98,11 @@ cleanup() {
 trap cleanup EXIT
 
 for db in "${DBS[@]}"; do
-  want="$( { cat "$ROOT/migrations/$db/baseline.txt" | tr -d '\r'; echo "$FIRST"; } | sed '/^$/d' | LC_ALL=C sort)"
+  want="$( { tr -d '\r' < "$ROOT/migrations/$db/baseline.txt"; ls "$ROOT/migrations/$db" | grep -E '^[0-9]{4}_.+\.sql$'; } | sed '/^$/d' | LC_ALL=C sort)"
+  [ -f "$ROOT/migrations/$db/$FIRST" ] || fail "$S_START: $db lacks $FIRST"
   got="$(journal "$db")"
-  [ "$got" = "$want" ] || fail "$S_START: $db holds different scriptname values than baseline.txt plus $FIRST"
+  [ "$got" = "$want" ] || fail "$S_START: $db holds different scriptname values than baseline.txt plus its NNNN_name.sql files"
+  has_row "$db" "$FIRST" || fail "$S_START: $db has no row $FIRST"
   expected="$(sed -n "s/.*IS '\(.*\)';.*/\1/p" "$ROOT/migrations/$db/$FIRST" 2>/dev/null | head -n1)"
   comment="$(psql_db "$db" -c "select obj_description('public.\"_SchemaVersions\"'::regclass, 'pg_class')" 2>&1)"
   if [ -z "$expected" ] || [ "$comment" != "$expected" ]; then
@@ -149,8 +153,8 @@ done
 [ "$(psql_db tsqr_support -c "select to_regclass('public.migrate_probe_create') is null" 2>&1)" = "t" ] \
   || fail "$S_FAIL: the table of 8002_probe_create.sql exists"
 
-psql_db tsqr_support -c "delete from \"_SchemaVersions\" where scriptname = '$FIRST'" >/dev/null 2>&1 \
-  || fail "$S_NOTABLE: could not remove the row from tsqr_support"
+psql_db tsqr_autheo -c "delete from \"_SchemaVersions\" where scriptname = '$FIRST'" >/dev/null 2>&1 \
+  || fail "$S_NOTABLE: could not remove the row from tsqr_autheo"
 psql_db tsqr_learning -c 'drop table "_SchemaVersions"' >/dev/null 2>&1 \
   || fail "$S_NOTABLE: could not drop the table in tsqr_learning"
 run_migrate
@@ -158,30 +162,35 @@ run_migrate
 printf '%s\n' "$OUT" | grep -q 'tsqr_learning' || fail "$S_NOTABLE: the output does not name tsqr_learning: $OUT"
 [ "$(psql_db tsqr_learning -c "select to_regclass('public.\"_SchemaVersions\"') is null" 2>&1)" = "t" ] \
   || fail "$S_NOTABLE: the table exists again in tsqr_learning"
-has_row tsqr_support "$FIRST" && fail "$S_NOTABLE: tsqr_support has the row $FIRST again"
+has_row tsqr_autheo "$FIRST" && fail "$S_NOTABLE: tsqr_autheo has the row $FIRST again"
 "${DC[@]}" exec -T postgres bash "$BASELINE" >/dev/null 2>&1
 run_migrate >/dev/null 2>&1
 
-dir="$(mk_probe nodb)"
-mkdir "$dir/tsqr_missing"
-printf '01-create-dbs.sh\n' > "$dir/tsqr_missing/baseline.txt"
-echo 'SELECT 1;' > "$dir/tsqr_support/9001_probe_new.sql"
-seal "$dir"
-run_migrate "$dir"
-[ "$RC" -ne 0 ] || fail "$S_NODB: migrate exited with 0"
-printf '%s\n' "$OUT" | grep -q 'tsqr_missing' || fail "$S_NODB: the output does not name tsqr_missing: $OUT"
-has_row tsqr_support 9001_probe_new.sql && fail "$S_NODB: the new script of tsqr_support has a row"
-psql_db tsqr_support -c "delete from \"_SchemaVersions\" where scriptname = '9001_probe_new.sql'" >/dev/null 2>&1
+for missing in tsqr_missing tsqr_zz_missing; do
+  dir="$(mk_probe nodb)"
+  mkdir "$dir/$missing"
+  printf '01-create-dbs.sh\n' > "$dir/$missing/baseline.txt"
+  echo 'SELECT 1;' > "$dir/tsqr_autheo/9001_probe_new.sql"
+  echo 'SELECT 1;' > "$dir/tsqr_support/9001_probe_new.sql"
+  seal "$dir"
+  run_migrate "$dir"
+  [ "$RC" -ne 0 ] || fail "$S_NODB: migrate exited with 0 for $missing"
+  printf '%s\n' "$OUT" | grep -q "$missing" || fail "$S_NODB: the output does not name $missing: $OUT"
+  has_row tsqr_autheo 9001_probe_new.sql && fail "$S_NODB: the new script of tsqr_autheo has a row for $missing"
+  has_row tsqr_support 9001_probe_new.sql && fail "$S_NODB: the new script of tsqr_support has a row for $missing"
+  psql_db tsqr_autheo -c "delete from \"_SchemaVersions\" where scriptname = '9001_probe_new.sql'" >/dev/null 2>&1
+  psql_db tsqr_support -c "delete from \"_SchemaVersions\" where scriptname = '9001_probe_new.sql'" >/dev/null 2>&1
+done
 
 dir="$(mk_probe badname)"
-echo 'SELECT 1;' > "$dir/tsqr_support/9001_probe_new.sql"
+echo 'SELECT 1;' > "$dir/tsqr_autheo/9001_probe_new.sql"
 echo 'SELECT 1;' > "$dir/tsqr_support/probe.sql"
 seal "$dir"
 run_migrate "$dir"
 [ "$RC" -ne 0 ] || fail "$S_NAME: migrate exited with 0"
 printf '%s\n' "$OUT" | grep -q 'probe\.sql' || fail "$S_NAME: the output does not name probe.sql: $OUT"
-has_row tsqr_support 9001_probe_new.sql && fail "$S_NAME: 9001_probe_new.sql has a row"
-psql_db tsqr_support -c "delete from \"_SchemaVersions\" where scriptname = '9001_probe_new.sql'" >/dev/null 2>&1
+has_row tsqr_autheo 9001_probe_new.sql && fail "$S_NAME: 9001_probe_new.sql has a row"
+psql_db tsqr_autheo -c "delete from \"_SchemaVersions\" where scriptname = '9001_probe_new.sql'" >/dev/null 2>&1
 
 "${DC[@]}" stop postgres >/dev/null 2>&1 || fail "$S_WAIT: could not stop postgres"
 ( "${DC[@]}" run --rm -T --no-deps migrate >"$WORK/wait.out" 2>&1; echo $? > "$WORK/wait.rc" ) &

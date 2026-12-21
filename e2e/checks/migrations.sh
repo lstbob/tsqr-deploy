@@ -80,8 +80,11 @@ def lint_sql(text):
             problems.append(f"CREATE without IF NOT EXISTS or OR REPLACE: {s[:60]}")
         if re.search(r"\bADD COLUMN\b", s, re.I) and not re.search(r"\bADD COLUMN IF NOT EXISTS\b", s, re.I):
             problems.append(f"ADD COLUMN without IF NOT EXISTS: {s[:60]}")
-    for m in re.finditer(r"\b(DROP|TRUNCATE|DELETE)\b", plain, re.I):
-        problems.append(f"forbidden statement {m.group(1).upper()}")
+        m = re.match(r"(DROP|TRUNCATE|DELETE)\b", s, re.I) or re.search(r"\b(DELETE)\s+FROM\b", s, re.I)
+        if m:
+            problems.append(f"forbidden statement {m.group(1).upper()}")
+        if re.search(r"\bALTER\b.*\bDROP\b", s, re.I):
+            problems.append("forbidden ALTER ... DROP")
     return problems
 
 
