@@ -23,3 +23,41 @@ jobs:
 
       - name: List compose services
         run: docker compose config --services
+
+  migrations:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare local env
+        run: cp .env.example .env
+
+      - name: Create a throwaway signing key
+        run: |
+          mkdir -p secrets
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out secrets/jwt-private.pem
+          chmod 444 secrets/jwt-private.pem
+
+      - name: Start Postgres on a new volume
+        run: docker compose up -d --wait postgres
+
+      - name: Build the migrate service
+        run: docker compose build migrate
+
+      - name: Apply the migrations twice
+        run: bash scripts/migrate-twice.sh
+
+      - name: Check the migrations against Postgres
+        run: bash e2e/checks/migrations-db.sh
+
+      - name: Check the schema baseline
+        run: bash e2e/checks/schema-baseline-db.sh
+
+      - name: Show Postgres logs
+        if: always()
+        run: docker compose logs postgres
+
+      - name: Remove the stack
+        if: always()
+        run: docker compose down -v

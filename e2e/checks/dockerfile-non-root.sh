@@ -51,7 +51,7 @@ def compose_dockerfiles():
         context = build.get("context", ".")
         if not os.path.isabs(context):
             context = os.path.normpath(os.path.join(root, context))
-            if siblings != os.path.dirname(root):
+            if siblings != os.path.dirname(root) and not context.startswith(root + os.sep):
                 context = os.path.join(siblings, os.path.basename(context))
         paths.append(os.path.join(context, build.get("dockerfile", "Dockerfile")))
     return paths

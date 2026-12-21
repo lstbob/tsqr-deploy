@@ -18,6 +18,7 @@ import sys
 import yaml
 
 DOTNET = ["tool-lib", "autheo", "identity", "support", "soup-kitchen", "communities", "learning"]
+ONE_SHOT = {"migrate"}
 HARDENING_KEYS = ["user", "read_only", "cap_drop", "cap_add", "privileged", "security_opt",
                   "restart", "mem_limit", "tmpfs", "healthcheck"]
 
@@ -88,8 +89,9 @@ def check_service(path, name, svc):
         fail("no-new-privileges is not set")
     if svc.get("mem_limit") in (None, ""):
         fail("mem_limit is missing")
-    if svc.get("restart") != "unless-stopped":
-        fail("restart is not unless-stopped")
+    expected_restart = "no" if name in ONE_SHOT else "unless-stopped"
+    if svc.get("restart") != expected_restart:
+        fail(f"restart is not {expected_restart}")
     if not has_path(svc.get("tmpfs"), "/tmp"):
         fail("no tmpfs at /tmp")
     health = svc.get("healthcheck")
