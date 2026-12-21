@@ -35,11 +35,20 @@ probe "CREATE TABLE without IF NOT EXISTS" 9001_a.sql 'CREATE TABLE x (id int);'
 probe "CREATE INDEX without IF NOT EXISTS" 9001_b.sql 'CREATE INDEX ix ON t (c);'
 probe "ADD COLUMN without IF NOT EXISTS" 9001_c.sql 'ALTER TABLE t ADD COLUMN c int;'
 probe "DROP" 9001_d.sql 'DROP TABLE IF EXISTS t;'
+probe "DROP TABLE" 9001_h.sql 'DROP TABLE t;'
 probe "TRUNCATE" 9001_e.sql 'TRUNCATE t;'
 probe "DELETE" 9001_f.sql 'DELETE FROM t;'
+probe "ALTER TABLE DROP COLUMN" 9001_g.sql 'ALTER TABLE t DROP COLUMN c;'
 probe "a bad file name" probe.sql 'SELECT 1;'
 probe "a name listed in baseline.txt" 9002_listed.sql 'SELECT 1;' 9002_listed.sql
 probe "a number used twice" 0001_other.sql 'SELECT 1;'
+
+dir="$tmp/ok"
+mkdir -p "$dir"
+tar -C "$tmp/base" -cf - . | tar -C "$dir" -xf -
+printf '%s\n' 'CREATE TABLE IF NOT EXISTS n (id int, l int REFERENCES loan(id) ON DELETE CASCADE);' > "$dir/migrations/tsqr_support/9003_cascade.sql"
+o="$(bash "$CHECK" "$dir" 2>&1)"
+case "$o" in *9003_cascade.sql*) fail "The lint accepts ON DELETE CASCADE: $o" ;; esac
 
 [ "$failed" -eq 0 ] && echo "PASS: migrations lint behaves as specified"
 exit "$failed"
