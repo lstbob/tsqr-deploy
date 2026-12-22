@@ -49,6 +49,21 @@ done
 [ "$before" = "$(snapshot)" ] || fail "run 2 changed _SchemaVersions"
 echo "PASS: second run applied nothing"
 
+declare -A restore_sql
+for db in "${dbs[@]}"; do
+  restore_sql[$db]="$(psql_db "$db" -c "select format('insert into \"_SchemaVersions\" (schemaversionsid, scriptname, applied) select %s, %L, %L where not exists (select 1 from \"_SchemaVersions\" where scriptname = %L);', schemaversionsid, scriptname, applied, scriptname) from \"_SchemaVersions\" where scriptname ~ '^[0-9]{4}_' order by schemaversionsid")" \
+    || fail "cannot save the journal rows of $db"
+done
+
+restore_journal() {
+  local db
+  for db in "${dbs[@]}"; do
+    [ -n "${restore_sql[$db]}" ] || continue
+    psql_db "$db" -c "${restore_sql[$db]}" >/dev/null || echo "FAIL: cannot restore the journal rows of $db" >&2
+  done
+}
+trap restore_journal EXIT
+
 for db in "${dbs[@]}"; do
   for f in "$DIR/$db/"[0-9][0-9][0-9][0-9]_*.sql; do
     [ -e "$f" ] || continue

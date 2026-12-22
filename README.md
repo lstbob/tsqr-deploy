@@ -252,7 +252,11 @@ To change a database, add `migrations/<database>/NNNN_name.sql`: four digits, an
 
 The runner prints `migrate: <database>: applied <N> scripts` for each database. It validates all names, databases and journal tables before it runs any script. When a script fails, the runner rolls it back, runs no later script, exits non-zero and names the database and the script.
 
-`./up.sh` on an existing volume applies only the scripts that have no row in `"_SchemaVersions"`. To check the procedure that CI uses, run `scripts/migrate-twice.sh` against a running `postgres`. It runs `migrate` twice, requires that the second run applies nothing, removes the journal rows of the `NNNN_name.sql` scripts and runs them a third time.
+One SQL command in a script can run for 600 seconds. To change this limit, set `MIGRATE_SCRIPT_TIMEOUT_SECONDS` in `.env`.
+
+`./up.sh` on an existing volume applies only the scripts that have no row in `"_SchemaVersions"`. To check the procedure that CI uses, run `scripts/migrate-twice.sh` against a running `postgres`. It runs `migrate` twice, requires that the second run applies nothing, removes the journal rows of the `NNNN_name.sql` scripts and runs them a third time. If a run fails, it puts the removed journal rows back.
+
+**Caution:** `scripts/migrate-twice.sh` applies every script to the databases of that `postgres` a second time. Do not run it on a stack that holds data you want to keep.
 
 ## Database roles
 

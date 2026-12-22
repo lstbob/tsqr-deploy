@@ -21,6 +21,7 @@ internal static partial class Program
         }
 
         var timeout = int.TryParse(Environment.GetEnvironmentVariable("MIGRATE_CONNECT_TIMEOUT_SECONDS"), out var t) && t > 0 ? t : 120;
+        var scriptTimeout = int.TryParse(Environment.GetEnvironmentVariable("MIGRATE_SCRIPT_TIMEOUT_SECONDS"), out var s) && s > 0 ? s : 600;
         var builder = new NpgsqlConnectionStringBuilder
         {
             Host = Environment.GetEnvironmentVariable("MIGRATE_HOST") is { Length: > 0 } h ? h : "postgres",
@@ -82,6 +83,7 @@ internal static partial class Program
                 })
                 .JournalToPostgresqlTable("public", "_SchemaVersions")
                 .WithTransactionPerScript()
+                .WithExecutionTimeout(TimeSpan.FromSeconds(scriptTimeout))
                 .LogToNowhere()
                 .Build();
 

@@ -97,6 +97,24 @@ Feature: Database migrations at stack start and in CI
     Then it exits with a non-zero code
     And the output names 9001_probe_not_idempotent.sql
 
+  @api @REQ-17
+  Scenario: A failed CI procedure keeps the journal rows
+    Given the stack started on a new database volume
+    And a migrations folder for tsqr_support with 9001_probe_not_idempotent.sql and the later script 9002_probe_later.sql
+    When I run scripts/migrate-twice.sh on that folder and it fails
+    Then every script of that folder still has a row in "_SchemaVersions"
+    And the next run of the migrate service on that folder exits with code 0
+
+  @api @REQ-9
+  Scenario: A script that runs longer than the limit is stopped
+    Given the stack started on a new database volume
+    And MIGRATE_SCRIPT_TIMEOUT_SECONDS is 1
+    And a migrations folder for tsqr_support with 9001_probe_slow.sql that sleeps for 5 seconds
+    When I run the migrate service on that folder
+    Then it exits with a non-zero code
+    And the output names 9001_probe_slow.sql
+    And 9001_probe_slow.sql has no row in "_SchemaVersions"
+
   @api @REQ-6
   Scenario: The service role still cannot touch the version table
     Given the stack started on a new database volume
