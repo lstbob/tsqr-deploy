@@ -169,6 +169,7 @@ services:
         condition: service_healthy
     environment:
       TSQR_OWNER_PASSWORD: ${TSQR_OWNER_PASSWORD}
+      MIGRATE_SCRIPT_TIMEOUT_SECONDS: ${MIGRATE_SCRIPT_TIMEOUT_SECONDS:-600}
     volumes:
       - ./migrations:/migrations:ro
     networks:

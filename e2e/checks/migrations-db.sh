@@ -34,6 +34,8 @@ S_NAME="A script with an invalid name is rejected before any write"
 S_WAIT="The runner waits for Postgres to accept connections"
 S_TWICE="The CI procedure passes on the repository migrations"
 S_IDEM="CI fails when a script is not idempotent"
+S_RESTORE="A failed CI procedure keeps the journal rows"
+S_TIMEOUT="A script that runs longer than the limit is stopped"
 S_ROLE="The service role still cannot touch the version table"
 
 WORK="$(mktemp -d)"
@@ -192,6 +194,14 @@ printf '%s\n' "$OUT" | grep -q 'probe\.sql' || fail "$S_NAME: the output does no
 has_row tsqr_autheo 9001_probe_new.sql && fail "$S_NAME: 9001_probe_new.sql has a row"
 psql_db tsqr_autheo -c "delete from \"_SchemaVersions\" where scriptname = '9001_probe_new.sql'" >/dev/null 2>&1
 
+dir="$(mk_probe timeout)"
+echo 'SELECT pg_sleep(5);' > "$dir/tsqr_support/9001_probe_slow.sql"
+seal "$dir"
+out="$("${DC[@]}" run --rm -T --no-deps -v "$dir:/probe:ro" -e MIGRATIONS_DIR=/probe -e MIGRATE_SCRIPT_TIMEOUT_SECONDS=1 migrate 2>&1)"; rc=$?
+[ "$rc" -ne 0 ] || fail "$S_TIMEOUT: migrate exited with 0"
+printf '%s\n' "$out" | grep -q '9001_probe_slow.sql' || fail "$S_TIMEOUT: the output does not name 9001_probe_slow.sql: $out"
+has_row tsqr_support 9001_probe_slow.sql && fail "$S_TIMEOUT: 9001_probe_slow.sql has a row"
+
 "${DC[@]}" stop postgres >/dev/null 2>&1 || fail "$S_WAIT: could not stop postgres"
 ( "${DC[@]}" run --rm -T --no-deps migrate >"$WORK/wait.out" 2>&1; echo $? > "$WORK/wait.rc" ) &
 waiter=$!
@@ -212,12 +222,19 @@ done
 
 dir="$(mk_probe idem)"
 echo 'CREATE TABLE migrate_probe (id int);' > "$dir/tsqr_support/9001_probe_not_idempotent.sql"
+echo 'SELECT 1;' > "$dir/tsqr_support/9002_probe_later.sql"
 seal "$dir"
 out="$(bash "$ROOT/scripts/migrate-twice.sh" "$dir" 2>&1)"; rc=$?
 [ "$rc" -ne 0 ] || fail "$S_IDEM: migrate-twice.sh exited with 0"
 printf '%s\n' "$out" | grep -q '9001_probe_not_idempotent.sql' || fail "$S_IDEM: the output does not name 9001_probe_not_idempotent.sql: $out"
+for f in "$FIRST" 9001_probe_not_idempotent.sql 9002_probe_later.sql; do
+  has_row tsqr_support "$f" || fail "$S_RESTORE: tsqr_support has no row for $f"
+done
+has_row tsqr_autheo "$FIRST" || fail "$S_RESTORE: tsqr_autheo has no row for $FIRST"
+run_migrate "$dir"
+[ "$RC" -eq 0 ] || fail "$S_RESTORE: the next migrate run exited with $RC: $OUT"
 psql_db tsqr_support -c 'drop table if exists migrate_probe' >/dev/null 2>&1
-psql_db tsqr_support -c "delete from \"_SchemaVersions\" where scriptname = '9001_probe_not_idempotent.sql'" >/dev/null 2>&1
+psql_db tsqr_support -c "delete from \"_SchemaVersions\" where scriptname in ('9001_probe_not_idempotent.sql', '9002_probe_later.sql')" >/dev/null 2>&1
 
 for db in "${DBS[@]}"; do
   role="${db}_app"
@@ -232,4 +249,4 @@ if [ "${#failures[@]}" -gt 0 ]; then
   done
   exit 1
 fi
-echo "PASS: migrations database checks (13 scenarios with the stack)"
+echo "PASS: migrations database checks (15 scenarios with the stack)"
