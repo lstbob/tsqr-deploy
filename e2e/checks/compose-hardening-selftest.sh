@@ -26,9 +26,9 @@ out="$(bash "$CHECK" 2>&1)"; rc=$?
 case "$out" in *PASS*) ;; *) fail "The check passes on the compose files of the repository: no PASS printed" ;; esac
 
 # REQ-1 to REQ-8, REQ-11
-python3 -I - "$ROOT/docker-compose.yml" <<'PY' || fail "The repository compose file lists the 13 services"
+python3 -I - "$ROOT/docker-compose.yml" <<'PY' || fail "The repository compose file lists the 14 services"
 import sys, yaml
-expected = sorted("postgres tool-lib autheo identity support gateway ui soup-kitchen communities learning support-ui rabbitmq backup".split())
+expected = sorted("postgres tool-lib autheo identity support gateway ui soup-kitchen communities learning support-ui rabbitmq backup migrate".split())
 with open(sys.argv[1]) as f:
     services = sorted(yaml.safe_load(f)["services"])
 sys.exit(0 if services == expected else 1)
@@ -88,6 +88,15 @@ cp "$tmp/ok.yml" "$tmp/m12ok.yml"; identity_avatars "$tmp/m12ok.yml"
 bash "$CHECK" "$tmp/m12ok.yml" >/dev/null 2>&1 || fail "The check passes for identity with an avatars tmpfs"
 # REQ-8, REQ-10
 mutate "autheo without health check" m13 replace '^  a:' '  autheo:'
+
+# REQ-21
+one_shot_ok() { replace '^  a:' '  migrate:' "$1"; replace 'restart: unless-stopped' 'restart: "no"' "$1"; }
+cp "$tmp/ok.yml" "$tmp/m14.yml"; one_shot_ok "$tmp/m14.yml"
+bash "$CHECK" "$tmp/m14.yml" >/dev/null 2>&1 || fail "The check passes when migrate sets the restart policy \"no\""
+one_shot_restart() { replace '^  a:' '  migrate:' "$1"; }
+mutate 'migrate with restart unless-stopped' m15 one_shot_restart
+other_no() { replace 'restart: unless-stopped' 'restart: "no"' "$1"; replace '^  a:' '  other:' "$1"; }
+mutate 'another service with the restart policy "no"' m16 other_no
 
 # REQ-10
 printf 'services:\n  a:\n    user: "0"\n' > "$tmp/over.yml"

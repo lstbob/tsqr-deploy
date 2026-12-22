@@ -48,7 +48,7 @@ The compose stack has four networks.
 |---------|----------|---------|
 | `edge` | no | `gateway`, `ui`, `support-ui` |
 | `backend` | no | `gateway`, `support-ui` and the domain services |
-| `data` | yes | the domain services, `postgres`, `rabbitmq` |
+| `data` | yes | the domain services, `postgres`, `rabbitmq`, `migrate`, `backup` |
 | `admin` | no | `postgres`, `rabbitmq` (host admin ports only) |
 
 The published ports 5000, 3000, 4200, 5432 and 15672 listen on `127.0.0.1` only. The `ui` container is on `edge` only, so it cannot reach `postgres:5432`. To reach the stack from another machine, use an SSH tunnel or a reverse proxy.
@@ -98,7 +98,7 @@ of the reusable workflows in this repository:
   `TSQR.*` NuGet packages from GitHub Packages.
 - `node-ci.yml` — installs, optionally lints/tests, builds a Node app, and
   optionally builds/pushes a Docker image.
-- `ci.yml` — validates this repository's Docker Compose configuration.
+- `ci.yml` — validates this repository's Docker Compose configuration. The job `migrations` starts Postgres on a new volume, runs the `migrate` service twice with `scripts/migrate-twice.sh`, and fails if a run exits non-zero, if the second run applies a script, or if a script fails when it runs again.
 
 Images are built on pull requests and pushed to GHCR only on pushes to each
 repository's default branch for services that opt in with `push-image: true`.
@@ -149,7 +149,7 @@ Note: an existing database keeps its users. To change the password of an existin
 
 The files in `infra/` are PostgreSQL init scripts: they run only when the
 `pgdata` volume is first created. If you already have a volume from an older
-checkout, follow these steps after `docker compose up`.
+checkout, follow these steps after `docker compose up`. On a volume without `"_SchemaVersions"`, `migrate` fails and no service starts until step 3 (the baseline step) has run. The baseline step must run before `migrate`: start only `postgres`, run the steps, then start the stack. After step 3, `migrate` applies new scripts on every `./up.sh`.
 
 1. Create any missing database:
 
@@ -238,6 +238,26 @@ docker compose exec -T postgres bash /docker-entrypoint-initdb.d/99-schema-basel
 After the upgrade, change each `*_CONNECTION` in `.env` to the role and
 password variable of `.env.example` and restart the services.
 
+## Database migrations
+
+The one-shot service `migrate` runs before `tool-lib`, `autheo`, `identity`, `support`, `soup-kitchen`, `communities` and `learning` start. Each of them depends on it with `service_completed_successfully`, so a failed migration stops the start. The runner uses DbUp. It connects as `tsqr_owner` and journals every script in `"_SchemaVersions"`.
+
+To change a database, add `migrations/<database>/NNNN_name.sql`: four digits, an underscore, a name and `.sql`. Rules:
+
+- The number is unique in the folder. Scripts run in file-name order.
+- A script is idempotent and additive: `CREATE ... IF NOT EXISTS` or `CREATE OR REPLACE`, `ADD COLUMN IF NOT EXISTS`, and no `DROP`, `TRUNCATE` or `DELETE`. `e2e/checks/migrations.sh` checks this.
+- Each script runs in one transaction, so it cannot use `CREATE INDEX CONCURRENTLY`.
+- A name listed in `migrations/<database>/baseline.txt` is never run. Those are the legacy `infra/` scripts.
+- A script can only change tables that `tsqr_owner` owns.
+
+The runner prints `migrate: <database>: applied <N> scripts` for each database. It validates all names, databases and journal tables before it runs any script. When a script fails, the runner rolls it back, runs no later script, exits non-zero and names the database and the script.
+
+One SQL command in a script can run for 600 seconds. To change this limit, set `MIGRATE_SCRIPT_TIMEOUT_SECONDS` in `.env`.
+
+`./up.sh` on an existing volume applies only the scripts that have no row in `"_SchemaVersions"`. To check the procedure that CI uses, run `scripts/migrate-twice.sh` against a running `postgres`. It runs `migrate` twice, requires that the second run applies nothing, removes the journal rows of the `NNNN_name.sql` scripts and runs them a third time. If a run fails, it puts the removed journal rows back.
+
+**Caution:** `scripts/migrate-twice.sh` applies every script to the databases of that `postgres` a second time. Do not run it on a stack that holds data you want to keep.
+
 ## Database roles
 
 Each service connects with its own login role: `tsqr_tool_lib_app`,
@@ -246,7 +266,7 @@ Each service connects with its own login role: `tsqr_tool_lib_app`,
 has CONNECT on its own database only, and SELECT, INSERT, UPDATE and DELETE on
 its tables. It cannot create objects. CONNECT is revoked from PUBLIC on every
 service database. The role `tsqr_owner` owns the databases and, after `29-service-roles.sql` runs, their tables. The schema scripts
-run as `POSTGRES_USER` on the first start. No service uses `tsqr_owner` or
+run as `POSTGRES_USER` on the first start. Only the one-shot `migrate` service uses `tsqr_owner`. No application service uses `tsqr_owner` or
 `POSTGRES_USER`.
 
 The check `e2e/checks/service-roles.sh` reads the files and needs no stack.
@@ -260,13 +280,14 @@ Every service container runs as a user that is not root. The settings are in `do
 |---|---|---|---|
 | `postgres` | 999 | 1g | `/tmp`, `/var/run/postgresql` |
 | `backup` | 999 | 256m | `/tmp` (64m) |
+| `migrate` | 1654 | 256m | `/tmp` (64m) |
 | `rabbitmq` | 999 | 512m | `/tmp` (64m) |
 | `tool-lib`, `autheo`, `support`, `soup-kitchen`, `communities`, `learning`, `gateway` | 1654 | 512m | `/tmp` (64m) |
 | `identity` | 1654 | 512m | `/tmp` (64m), `/app/avatars` (64m) |
 | `ui` | 1000 | 512m | `/tmp`, `/app/.next/cache` |
 | `support-ui` | 101 | 128m | `/tmp`, `/var/cache/nginx`, `/run` |
 
-Each tmpfs for a .NET service has a size limit of 64m, so a large write fails and does not use all container memory. All services have a read-only root filesystem. All services drop all capabilities. All services set `no-new-privileges` and `restart: unless-stopped`.
+Each tmpfs for a .NET service has a size limit of 64m, so a large write fails and does not use all container memory. All services have a read-only root filesystem. All services drop all capabilities. All services set `no-new-privileges`. All services set `restart: unless-stopped`, except the one-shot `migrate`, which sets `restart: "no"`.
 
 The .NET health checks use a bash TCP probe to `/api/health`. The images do not need `curl` for it.
 
