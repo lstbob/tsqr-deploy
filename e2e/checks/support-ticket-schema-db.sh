@@ -69,7 +69,7 @@ createdat|timestamp without time zone||NO|now()"
 pk="$(psql_db tsqr_support -c "select string_agg(a.attname, ',' order by a.attnum) from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey) where i.indrelid = to_regclass('public.ticketcomments') and i.indisprimary" 2>&1)"
 [ "$pk" = "id" ] || fail "$S_COLUMNS: the primary key of TicketComments is '$pk', expected id"
 
-fk="$(psql_db tsqr_support -c "select confdeltype||'|'||pg_get_constraintdef(oid) from pg_constraint where conrelid = to_regclass('public.ticketcomments') and contype = 'f' order by oid" 2>&1)"
+fk="$(psql_db tsqr_support -c "select confdeltype::text||'|'||pg_get_constraintdef(oid) from pg_constraint where conrelid = to_regclass('public.ticketcomments') and contype = 'f' order by oid" 2>&1)"
 [ "$fk" = "a|FOREIGN KEY (ticketid) REFERENCES tickets(id)" ] \
   || fail "$S_CASCADE: the foreign keys of TicketComments are '$fk', expected NO ACTION to tickets(id)"
 
