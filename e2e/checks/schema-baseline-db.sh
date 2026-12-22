@@ -35,6 +35,7 @@ cleanup() {
   [ -n "$TMPDIR_IN" ] && "${DC[@]}" exec -T postgres rm -rf "$TMPDIR_IN" >/dev/null 2>&1
   psql_db tsqr_support -c "delete from \"_SchemaVersions\" where scriptname = '0001_probe.sql'" >/dev/null 2>&1
   "${DC[@]}" exec -T postgres bash "$BASELINE" >/dev/null 2>&1
+  "${DC[@]}" run --rm -T --no-deps migrate >/dev/null 2>&1
 }
 trap cleanup EXIT
 
@@ -59,6 +60,10 @@ want() {
   manifest_lines "$1" | LC_ALL=C sort
 }
 
+want_all() {
+  { want "$1"; ls "$ROOT/migrations/$1" 2>/dev/null | grep -E '^[0-9]{4}_.+\.sql$'; } | LC_ALL=C sort
+}
+
 dump_all() {
   local db
   for db in "${DBS[@]}"; do
@@ -74,7 +79,7 @@ for db in "${DBS[@]}"; do
   w="$(want "$db")"
   [ -n "$w" ] || fail "$S_FRESH: /migrations/$db/baseline.txt is empty or missing in the postgres container"
   got="$(names "$db")"
-  [ "$got" = "$w" ] || fail "$S_FRESH: $db holds different scriptname values than its baseline.txt"
+  [ "$got" = "$(want_all "$db")" ] || fail "$S_FRESH: $db holds different scriptname values than its baseline.txt and its NNNN_name.sql files"
 done
 
 psql_db tsqr_autheo -c 'drop table "_SchemaVersions"' >/dev/null 2>&1 \

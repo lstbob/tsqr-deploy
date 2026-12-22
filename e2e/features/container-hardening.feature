@@ -24,7 +24,7 @@ Feature: Hardened containers in the compose stack
     Given the compose file docker-compose.yml
     When I read the settings of every service
     Then every service sets a memory limit
-    And every service sets the restart policy "unless-stopped"
+    And every service other than the one-shot migrate sets the restart policy "unless-stopped"
     And every service mounts a tmpfs at "/tmp"
 
   @unit @REQ-8

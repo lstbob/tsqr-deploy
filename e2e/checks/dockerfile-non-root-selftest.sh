@@ -122,5 +122,21 @@ out="$(bash "$CHECK" 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] || fail "The Dockerfile check passes on the service Dockerfiles: exit code $rc"
 case "$out" in *PASS*) ;; *) fail "The Dockerfile check passes on the service Dockerfiles: no PASS printed" ;; esac
 
+# REQ-22
+run_dir="$tmp/rundir"
+mkdir -p "$run_dir"
+for ctx in $(sed -n 's/^ *context: *\.\.\/\(.*\)$/\1/p' "$SCRIPT_DIR/../../docker-compose.yml"); do
+  mkdir -p "$run_dir/$ctx"
+  cp "$tmp/ok1" "$run_dir/$ctx/Dockerfile"
+done
+mkdir -p "$run_dir/migrate"
+write_df bad '' 'USER root
+'
+cp "$tmp/bad" "$run_dir/migrate/Dockerfile"
+out="$(BISHOP_RUN_DIR="$run_dir" bash "$CHECK" 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] || fail "The Dockerfile check reads the runner Dockerfile from the repository: exit code $rc: $out"
+case "$out" in *PASS*) ;; *) fail "The Dockerfile check reads the runner Dockerfile from the repository: no PASS printed" ;; esac
+[ -f "$SCRIPT_DIR/../../migrate/Dockerfile" ] || fail "The Dockerfile check reads the runner Dockerfile from the repository: migrate/Dockerfile is missing"
+
 [ "$failed" -eq 0 ] && echo "PASS: dockerfile-non-root check behaves as specified"
 exit "$failed"

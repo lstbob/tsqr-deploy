@@ -154,6 +154,26 @@ services:
       - data
       - admin
 
+  migrate:
+    <<: *hardened
+    restart: "no"
+    user: "1654:1654"
+    mem_limit: 256m
+    tmpfs:
+      - /tmp:size=64m
+    build:
+      context: ./migrate
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TSQR_OWNER_PASSWORD: ${TSQR_OWNER_PASSWORD}
+    volumes:
+      - ./migrations:/migrations:ro
+    networks:
+      - data
+
   tool-lib:
     <<: *dotnet
     build:
@@ -163,6 +183,8 @@ services:
         - nuget_token
     container_name: tsqr-tool-lib
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       rabbitmq:
@@ -194,6 +216,8 @@ services:
       - jwt_private_key
     container_name: tsqr-autheo
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       tool-lib:
@@ -230,6 +254,8 @@ services:
         - nuget_token
     container_name: tsqr-identity
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     environment:
@@ -256,6 +282,8 @@ services:
         - nuget_token
     container_name: tsqr-support
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     environment:
@@ -336,6 +364,8 @@ services:
         - nuget_token
     container_name: tsqr-soup-kitchen
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     environment:
@@ -359,6 +389,8 @@ services:
         - nuget_token
     container_name: tsqr-communities
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     environment:
@@ -382,6 +414,8 @@ services:
         - nuget_token
     container_name: tsqr-learning
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     environment:
