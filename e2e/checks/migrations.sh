@@ -195,6 +195,25 @@ def _():
             check(N, len(fs) == 1, f"{db} uses the number {num} twice: {fs}")
 
 
+N = "The two scripts are new, named and additive"
+
+
+@scenario(N)
+def _():
+    baseline = set((read("migrations/tsqr_support/baseline.txt") or "").split("\n"))
+    for f in ["0002_ticket_comments.sql", "0003_ticket_audit_fields.sql"]:
+        text = read(f"migrations/tsqr_support/{f}")
+        check(N, text is not None, f"migrations/tsqr_support/{f} is missing")
+        check(N, NAME.match(f), f"{f} does not match NNNN_name.sql")
+        check(N, f not in baseline, f"{f} is listed in baseline.txt")
+        if text is None:
+            continue
+        for p in lint_sql(text):
+            failures.append(f"{N}: {f}: {p}")
+        plain = strip_sql(text)
+        check(N, not re.search(r"\b(DROP|TRUNCATE|DELETE)\b", plain, re.I), f"{f} holds DROP, TRUNCATE or DELETE")
+
+
 N = "CI applies the migrations to a real Postgres"
 
 

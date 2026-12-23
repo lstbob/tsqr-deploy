@@ -53,6 +53,9 @@ jobs:
       - name: Check the migrations against Postgres
         run: bash e2e/checks/migrations-db.sh
 
+      - name: Check the support ticket schema
+        run: bash e2e/checks/support-ticket-schema-db.sh
+
       - name: Check the schema baseline
         run: bash e2e/checks/schema-baseline-db.sh
 
