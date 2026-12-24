@@ -117,7 +117,8 @@ URLs. No service runs with `Development`. A new service sets `Production`.
 
 ## Secrets that are still environment variables
 
-The database passwords (inside the connection strings), `INTERNAL_API_KEY` and
+The database passwords (inside the connection strings), `INTERNAL_API_KEY`,
+`GATEWAY_SERVICE_CREDENTIAL`, `IDENTITY_SERVICE_CREDENTIAL` and
 `RABBITMQ_PASSWORD` are still environment variables. The services read them as
 configuration values. A compose secret with `environment:` does not work on a
 read-only service, and a file secret needs file support in the service.
