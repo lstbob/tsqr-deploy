@@ -114,7 +114,7 @@ doc_case "env template has JWT_PRIVATE_KEY_BASE64" .env.example "echo JWT_PRIVAT
 doc_case ".gitignore lacks secrets/" .gitignore "sed -i '/^secrets\/\$/d' .gitignore"
 doc_case "SECURITY.md lacks JWT_PRIVATE_KEY_FILE" SECURITY.md "sed -i 's/JWT_PRIVATE_KEY_FILE/X/g' SECURITY.md"
 doc_case "README.md lacks ASPNETCORE_ENVIRONMENT" README.md "sed -i 's/ASPNETCORE_ENVIRONMENT/X/g' README.md"
-doc_case "SECURITY.md lacks INTERNAL_API_KEY" SECURITY.md "sed -i 's/INTERNAL_API_KEY/X/g' SECURITY.md"
+doc_case "SECURITY.md lacks GATEWAY_SERVICE_CREDENTIAL" SECURITY.md "sed -i 's/GATEWAY_SERVICE_CREDENTIAL/X/g' SECURITY.md"
 
 # REQ-12
 up="$tmp/up"
