@@ -148,8 +148,12 @@ for doc_name in ("SECURITY.md", "README.md"):
         if word not in text:
             fail(f"{doc_name} does not mention {word}")
 security = read(os.path.join(root, "SECURITY.md"))
-if "INTERNAL_API_KEY" not in security or not re.search(r"database password", security, re.I):
-    fail("SECURITY.md does not name the database passwords and INTERNAL_API_KEY as environment variables")
+if (
+    "GATEWAY_SERVICE_CREDENTIAL" not in security
+    or "IDENTITY_SERVICE_CREDENTIAL" not in security
+    or not re.search(r"database password", security, re.I)
+):
+    fail("SECURITY.md does not name the database passwords and the service credentials as environment variables")
 
 if failures:
     for line in failures:
