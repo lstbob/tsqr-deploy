@@ -235,6 +235,8 @@ services:
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
       Jwt__KeyId: ${JWT_KEY_ID}
       InternalApi__Key: ${INTERNAL_API_KEY}
+      ServiceCredentials__Gateway: ${GATEWAY_SERVICE_CREDENTIAL}
+      ServiceCredentials__Identity: ${IDENTITY_SERVICE_CREDENTIAL}
       ToolLibrary__BaseUrl: http://tool-lib:8080
       Email__PasswordResetUrl: http://localhost:3000/portal/reset-password
       ASPNETCORE_ENVIRONMENT: Production
@@ -267,6 +269,7 @@ services:
       Jwt__KeyId: ${JWT_KEY_ID}
       Autheo__BaseUrl: http://autheo:8080
       Autheo__InternalApiKey: ${INTERNAL_API_KEY}
+      Autheo__ServiceCredential: ${IDENTITY_SERVICE_CREDENTIAL}
       Email__ConfirmationUrl: http://localhost:3000/portal/profile/confirm-email
       ASPNETCORE_ENVIRONMENT: Production
     healthcheck: *dotnet-healthcheck
@@ -331,6 +334,7 @@ services:
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
       Jwt__KeyId: ${JWT_KEY_ID}
       InternalApi__Key: ${INTERNAL_API_KEY}
+      Autheo__ServiceCredential: ${GATEWAY_SERVICE_CREDENTIAL}
     networks:
       - edge
       - backend

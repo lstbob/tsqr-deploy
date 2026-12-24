@@ -319,10 +319,15 @@ if grep -q 'CHANGE_ME_' "$ENV_FILE"; then
   exit 1
 fi
 
-for key in JWT_PRIVATE_KEY_FILE JWT_PUBLIC_KEY_BASE64 INTERNAL_API_KEY; do
+for key in JWT_PRIVATE_KEY_FILE JWT_PUBLIC_KEY_BASE64 INTERNAL_API_KEY GATEWAY_SERVICE_CREDENTIAL IDENTITY_SERVICE_CREDENTIAL; do
   value="$(grep "^$key=" "$ENV_FILE" | head -n1 | cut -d= -f2-)"
   [ -n "$value" ] || { echo "ci-prepare: env file has no value for $key" >&2; exit 1; }
 done
+
+if [ "$(sed -n 's/^GATEWAY_SERVICE_CREDENTIAL=//p' "$ENV_FILE")" = "$(sed -n 's/^IDENTITY_SERVICE_CREDENTIAL=//p' "$ENV_FILE")" ]; then
+  echo "ci-prepare: the gateway and identity have the same service credential" >&2
+  exit 1
+fi
 
 KEY_FILE="$(grep '^JWT_PRIVATE_KEY_FILE=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 [ -f "$KEY_FILE" ] || { echo "ci-prepare: key file $KEY_FILE does not exist" >&2; exit 1; }

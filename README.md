@@ -407,6 +407,7 @@ Key environment variables (set in `.env`):
 | `JWT_KEY_ID` | Active RS256 key id emitted as the JWT `kid` header; must match across services |
 | `JWT_PUBLIC_KEYS` | Optional `kid=base64Pem` ring for rotation; verifiers accept every listed key. Empty uses the single key above. See `SECURITY.md`. |
 | `INTERNAL_API_KEY` | Shared service-to-service key for the gateway token exchange, identity → autheo email-change exchange, and autheo → tool-lib member lookup |
+| `GATEWAY_SERVICE_CREDENTIAL` / `IDENTITY_SERVICE_CREDENTIAL` | Credential of each service that calls autheo's internal endpoints. Use a different value for each |
 | `API_URL` | Next.js → Gateway URL (internal Docker network) |
 | `NEXT_PUBLIC_SUPPORT_URL` | Support portal URL for the Support tab link in tsqr-ui |
 
