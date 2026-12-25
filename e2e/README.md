@@ -15,6 +15,8 @@ Each `BISHOP_ENV NAME=value` line that `stack-up.sh` prints gives one environmen
 
 `stack-up.sh` creates the e2e admin for each run with a random password. It prints `TSQR_ADMIN_EMAIL` and `TSQR_ADMIN_PASSWORD` as `BISHOP_ENV` lines. In GitHub Actions the password is masked. The tests read both variables; the template has no default password.
 
+The e2e stack has a mail catcher ([Mailpit](https://mailpit.axllent.org)). autheo and identity send every email to it, so no email leaves the stack. `TSQR_MAIL_URL` is its address. `GET /api/v1/search?query=to:<address>` finds an email and `GET /api/v1/message/<id>` returns its text. The normal stack in `docker-compose.yml` has no mail catcher.
+
 ## Use from the shared CI workflows
 
 The workflows `dotnet-ci.yml` and `node-ci.yml` have an optional `e2e` job. The job needs the `build-test` job. It runs only if the caller sets `e2e: true`.
