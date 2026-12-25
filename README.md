@@ -315,6 +315,7 @@ The script prints these lines:
 | Line | Meaning |
 |---|---|
 | `BISHOP_ENV TSQR_BASE_URL=...` | Gateway URL |
+| `BISHOP_ENV TSQR_MAIL_URL=...` | Mail catcher URL. It holds every email of the run |
 | `BISHOP_ENV TSQR_UI_URL=...` | UI URL. Printed only when `E2E_UI=1` or `BISHOP_GATE=e2e-ui` |
 | `BISHOP_ENV BISHOP_COMPOSE_PROJECT=...` | Compose project name for `stack-down.sh` |
 | `BISHOP_ENV BISHOP_DEPLOY_DIR=...` | Folder of this repo |
@@ -407,6 +408,10 @@ Key environment variables (set in `.env`):
 | `JWT_KEY_ID` | Active RS256 key id emitted as the JWT `kid` header; must match across services |
 | `JWT_PUBLIC_KEYS` | Optional `kid=base64Pem` ring for rotation; verifiers accept every listed key. Empty uses the single key above. See `SECURITY.md`. |
 | `GATEWAY_SERVICE_CREDENTIAL` / `IDENTITY_SERVICE_CREDENTIAL` | Credential of each service that calls autheo's internal endpoints: the gateway for the token exchange, identity for the email change. Both are required, and the values must differ |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USE_SSL` | SMTP server for the emails of autheo and identity. Without `SMTP_HOST` no email is sent. Default port `587` with STARTTLS |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | Sign-in for the SMTP server. The password is a secret |
+| `EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME` | Sender of the emails. Use an address on a domain that you own, with the SPF and DKIM records of the provider |
+| `PUBLIC_UI_URL` | Public address of tsqr-ui. The links in the emails start with it. Default `http://localhost:3000` |
 | `API_URL` | Next.js → Gateway URL (internal Docker network) |
 | `NEXT_PUBLIC_SUPPORT_URL` | Support portal URL for the Support tab link in tsqr-ui |
 
