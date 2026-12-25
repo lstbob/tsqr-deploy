@@ -53,6 +53,8 @@ The compose stack has four networks.
 
 The published ports 5000, 3000, 4200, 5432 and 15672 listen on `127.0.0.1` only. The `ui` container is on `edge` only, so it cannot reach `postgres:5432`. To reach the stack from another machine, use an SSH tunnel or a reverse proxy.
 
+The domain services limit requests per user address. They read that address from the `X-Forwarded-For` header of the gateway, and they accept the header only from `172.16.0.0/12` (`ForwardedHeaders__TrustedNetworks`). If your Docker networks use another range, change it there and in the `ForwardedHeaders` section of the gateway.
+
 ## Request Flow
 
 ```
