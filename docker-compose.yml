@@ -13,6 +13,18 @@ x-dotnet: &dotnet
   tmpfs:
     - /tmp:size=64m
 
+x-smtp: &smtp
+  Email__SmtpHost: ${SMTP_HOST:-}
+  Email__SmtpPort: ${SMTP_PORT:-587}
+  Email__SmtpUseSsl: ${SMTP_USE_SSL:-true}
+  Email__SmtpUserName: ${SMTP_USERNAME:-}
+  Email__SmtpPassword: ${SMTP_PASSWORD:-}
+  Email__FromAddress: ${EMAIL_FROM_ADDRESS:-no-reply@townssquare.local}
+  Email__FromName: ${EMAIL_FROM_NAME:-TownsSquare}
+
+x-behind-gateway: &behind-gateway
+  ForwardedHeaders__TrustedNetworks: 172.16.0.0/12
+
 x-dotnet-healthcheck: &dotnet-healthcheck
   test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
   interval: 10s
@@ -191,6 +203,7 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
+      <<: *behind-gateway
       ConnectionStrings__DefaultConnection: ${TOOL_LIB_CONNECTION}
       RabbitMq__Host: rabbitmq
       RabbitMq__User: ${RABBITMQ_USER}
@@ -223,6 +236,7 @@ services:
       tool-lib:
         condition: service_healthy
     environment:
+      <<: *smtp
       ConnectionStrings__DefaultConnection: ${AUTHEO_CONNECTION}
       # The private key is a file secret that only autheo mounts. Verifiers get the public key.
       Jwt__Audience: tsqr-autheo
@@ -236,7 +250,7 @@ services:
       ServiceCredentials__Gateway: ${GATEWAY_SERVICE_CREDENTIAL:?Set GATEWAY_SERVICE_CREDENTIAL in .env}
       ServiceCredentials__Identity: ${IDENTITY_SERVICE_CREDENTIAL:?Set IDENTITY_SERVICE_CREDENTIAL in .env}
       ToolLibrary__BaseUrl: http://tool-lib:8080
-      Email__PasswordResetUrl: http://localhost:3000/portal/reset-password
+      Email__PasswordResetUrl: ${PUBLIC_UI_URL:-http://localhost:3000}/reset-password
       ASPNETCORE_ENVIRONMENT: Production
     healthcheck: *dotnet-healthcheck
     networks:
@@ -260,6 +274,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      <<: [*smtp, *behind-gateway]
       ConnectionStrings__IdentityDb: ${IDENTITY_CONNECTION}
       Jwt__Audience: tsqr-identity
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
@@ -267,7 +282,7 @@ services:
       Jwt__KeyId: ${JWT_KEY_ID}
       Autheo__BaseUrl: http://autheo:8080
       Autheo__ServiceCredential: ${IDENTITY_SERVICE_CREDENTIAL:?Set IDENTITY_SERVICE_CREDENTIAL in .env}
-      Email__ConfirmationUrl: http://localhost:3000/portal/profile/confirm-email
+      Email__ConfirmationUrl: ${PUBLIC_UI_URL:-http://localhost:3000}/portal/profile/confirm-email
       ASPNETCORE_ENVIRONMENT: Production
     healthcheck: *dotnet-healthcheck
     networks:
@@ -288,6 +303,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      <<: *behind-gateway
       ConnectionStrings__DefaultConnection: ${SUPPORT_CONNECTION}
       Jwt__Audience: tsqr-support
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
@@ -370,6 +386,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      <<: *behind-gateway
       ConnectionStrings__DefaultConnection: ${SOUP_KITCHEN_CONNECTION}
       Jwt__Audience: tsqr-soup-kitchen
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
@@ -395,6 +412,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      <<: *behind-gateway
       ConnectionStrings__DefaultConnection: ${COMMUNITIES_CONNECTION}
       Jwt__Audience: tsqr-communities
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
@@ -420,6 +438,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      <<: *behind-gateway
       ConnectionStrings__DefaultConnection: ${LEARNING_CONNECTION}
       Jwt__Audience: tsqr-learning
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
