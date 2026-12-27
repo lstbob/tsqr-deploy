@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 python3 -I - "$ROOT" <<'PY'
+import json
 import os
 import re
 import signal
@@ -39,7 +40,10 @@ for line in open(USERS_FILE, encoding="utf-8"):
     s = line.strip()
     if s and not s.startswith("#"):
         p = s.split()
-        table[p[0]] = {"var": p[1], "write": p[2], "read": p[3]}
+        table[p[0]] = {"var": p[1], "write": p[2], "read": p[3],
+                       "consumes": p[4].split(",") if len(p) > 4 and p[4] != "-" else []}
+        if len(p) != 5:
+            fail(f"users.conf line does not have five fields: {s}")
 
 PASSWORDS = {
     "tsqr-tool-lib": "pw-tool-lib-Zx81",
@@ -69,6 +73,8 @@ for a in "$@"; do joined="$joined$a"$'\\x1f'; done
 printf '%s\\t%s\\t%s\\n' "$marker" "$joined" "$stdin" >> "$FAKE_DIR/ctl.log"
 cmd=""
 skip=0
+last=""
+for a in "$@"; do last="$a"; done
 for a in "$@"; do
   if [ "$skip" = 1 ]; then skip=0; continue; fi
   case "$a" in
@@ -83,6 +89,7 @@ if [ "$cmd" = "list_users" ]; then
   printf 'tsqr-tool-lib\\t[]\\n'
   exit 0
 fi
+if [ "$cmd" = "import_definitions" ] && [ -f "$last" ]; then cp "$last" "$FAKE_DIR/definitions.json"; fi
 if [ -n "${FAKE_FAIL_ON:-}" ] && [ "$cmd" = "$FAKE_FAIL_ON" ]; then exit 70; fi
 exit 0
 """
@@ -141,6 +148,7 @@ def run(env_extra=None, fail_on=None, mode="success"):
         "FAKE_DIR": tmp,
         "TSQR_RABBITMQ_USERS_FILE": USERS_FILE,
         "TSQR_RABBITMQ_READY_FILE": ready,
+        "TSQR_RABBITMQ_DEFINITIONS_FILE": os.path.join(tmp, "definitions-input.json"),
     })
     for u, v in VAR.items():
         env[v] = PASSWORDS[u]
@@ -174,6 +182,8 @@ def run(env_extra=None, fail_on=None, mode="success"):
     result["server_log"] = open(slog).read() if os.path.isfile(slog) else ""
     pidf = os.path.join(tmp, "server.pid")
     result["server_pid"] = int(open(pidf).read()) if os.path.isfile(pidf) else None
+    dpath = os.path.join(tmp, "definitions.json")
+    result["definitions_raw"] = open(dpath).read() if os.path.isfile(dpath) else None
     result["marker_exists"] = os.path.exists(ready)
     try:
         os.killpg(proc.pid, signal.SIGKILL)
@@ -182,8 +192,7 @@ def run(env_extra=None, fail_on=None, mode="success"):
     return result
 
 
-def own_names(u):
-    return [f"tsqr.integration-events", f"{u}.integration-events", f"{u}.integration-events.dlx", f"{u}.integration-events.dlq"]
+X = "tsqr.integration-events"
 
 
 # Scenario: The entrypoint creates missing users and updates existing users
@@ -230,24 +239,28 @@ for u in table:
         pats = c["rest"][1:]
         if len(pats) != 3:
             fail(f"{u}: set_permissions does not give three patterns: {pats}")
-        allowed = own_names(u)
         denied = [x for x in ["tsqr-autheo", "tsqr-tool-lib", "tsqr-identity"] if x != u]
-        denied_names = [f"{d}.integration-events{s}" for d in denied for s in ("", ".dlx", ".dlq")]
-        denied_names += ["amq.topic", "amq.direct", "", "tsqr.integration-eventsX", "xtsqr.integration-events",
-                         f"{u}.integration-events.other", f"{u}Xintegration-events", "tsqr-integration-events"]
-        for i, p in enumerate(pats):
-            kind = ["configure", "write", "read"][i] if i < 3 else "?"
+        denied_other = [f"{d}.integration-events{sfx}" for d in denied for sfx in ("", ".dlx", ".dlq")]
+        extra = ["amq.topic", "amq.direct", "", "tsqr.integration-eventsX", "xtsqr.integration-events",
+                 f"{u}.integration-events.other", f"{u}Xintegration-events", "tsqr-integration-events"]
+        own_q, own_dlq, own_dlx = f"{u}.integration-events", f"{u}.integration-events.dlq", f"{u}.integration-events.dlx"
+        if len(pats) == 3:
+            if pats[0] != "^$":
+                fail(f"{u}: configure pattern is {pats[0]!r}, expected '^$'")
+            if pats[1] != r"^tsqr\.integration-events$":
+                fail(f"{u}: write pattern is {pats[1]!r}, expected '^tsqr\\.integration-events$'")
             try:
-                rx = re.compile(p)
+                rx = re.compile(pats[2])
             except re.error as e:
-                fail(f"{u}: {kind} pattern is not a regular expression: {e}")
-                continue
-            for n in allowed:
-                if not rx.search(n):
-                    fail(f"{u}: {kind} pattern does not allow {n}")
-            for n in denied_names:
-                if rx.search(n):
-                    fail(f"{u}: {kind} pattern allows {n!r}")
+                fail(f"{u}: read pattern is not a regular expression: {e}")
+                rx = None
+            if rx:
+                for n in (own_q, own_dlq):
+                    if not rx.search(n):
+                        fail(f"{u}: read pattern does not allow {n}")
+                for n in [own_dlx, X] + denied_other + extra:
+                    if rx.search(n):
+                        fail(f"{u}: read pattern allows {n!r}")
     tperms = [c for c in mine if c["cmd"] == "set_topic_permissions"]
     if len(tperms) != 1:
         fail(f"{u}: set_topic_permissions was not run once")
@@ -267,12 +280,73 @@ if not any(c["cmd"] == "set_topic_permissions" for c in calls):
 if calls and calls[-1]["marker"] != "absent" and calls[-1]["cmd"].startswith("set_"):
     fail("success: the ready marker was written before the last permission")
 
+# Scenario: The entrypoint declares the exchange and the queues of the consuming users
+imports = [c for c in calls if c["cmd"] == "import_definitions"]
+if len(imports) != 1:
+    fail(f"topology: import_definitions was run {len(imports)} times, expected once")
+elif imports[0]["marker"] != "absent":
+    fail("topology: import_definitions ran after the ready marker was written")
+raw = r["definitions_raw"]
+defs = None
+if raw is None:
+    fail("topology: no definitions file was given to rabbitmqctl import_definitions")
+else:
+    try:
+        defs = json.loads(raw)
+    except ValueError as e:
+        fail(f"topology: the definitions file is not JSON: {e}")
+if defs is not None:
+    exchanges = defs.get("exchanges", [])
+    queues = defs.get("queues", [])
+    bindings = defs.get("bindings", [])
+    ex = [e for e in exchanges if e.get("name") == X]
+    if len(ex) != 1 or ex[0].get("type") != "topic" or ex[0].get("durable") is not True or ex[0].get("vhost") != "/":
+        fail(f"topology: the durable topic exchange {X} in '/' is not declared: {ex}")
+    for u, row in table.items():
+        names = [f"{u}.integration-events", f"{u}.integration-events.dlx", f"{u}.integration-events.dlq"]
+        mine_q = [q for q in queues if q.get("name") in (names[0], names[2])]
+        mine_x = [e for e in exchanges if e.get("name") == names[1]]
+        mine_b = [b for b in bindings if names[0] in (b.get("source"), b.get("destination"))
+                  or names[1] in (b.get("source"), b.get("destination")) or names[2] in (b.get("source"), b.get("destination"))]
+        if not row["consumes"]:
+            if mine_q or mine_x or mine_b:
+                fail(f"{u}: has no consumed routing keys but the definitions declare {mine_q} {mine_x} {mine_b}")
+            continue
+        q = [x for x in queues if x.get("name") == names[0]]
+        if len(q) != 1 or q[0].get("durable") is not True or q[0].get("vhost") != "/":
+            fail(f"{u}: the durable queue {names[0]} is not declared: {q}")
+        elif (q[0].get("arguments") or {}).get("x-dead-letter-exchange") != names[1]:
+            fail(f"{u}: the queue {names[0]} does not have the dead-letter exchange {names[1]} as argument")
+        if len(mine_x) != 1 or mine_x[0].get("durable") is not True or mine_x[0].get("vhost") != "/":
+            fail(f"{u}: the durable dead-letter exchange {names[1]} is not declared: {mine_x}")
+        d = [x for x in queues if x.get("name") == names[2]]
+        if len(d) != 1 or d[0].get("durable") is not True or d[0].get("vhost") != "/":
+            fail(f"{u}: the durable dead-letter queue {names[2]} is not declared: {d}")
+        for key in row["consumes"]:
+            if not any(b.get("source") == X and b.get("destination") == names[0] and b.get("destination_type") == "queue"
+                       and b.get("routing_key") == key and b.get("vhost") == "/" for b in bindings):
+                fail(f"{u}: the queue {names[0]} is not bound to {X} with the routing key {key}")
+        extra_keys = [b.get("routing_key") for b in bindings if b.get("source") == X and b.get("destination") == names[0]
+                      and b.get("routing_key") not in row["consumes"]]
+        if extra_keys:
+            fail(f"{u}: the queue {names[0]} is bound with the routing keys {extra_keys} that it does not consume")
+        if not any(b.get("source") == names[1] and b.get("destination") == names[2] and b.get("destination_type") == "queue"
+                   and b.get("vhost") == "/" for b in bindings):
+            fail(f"{u}: the dead-letter queue {names[2]} is not bound to {names[1]}")
+    if not any(table[u]["consumes"] for u in table):
+        fail("users.conf lists no consumed routing keys")
+    elif not table.get("tsqr-tool-lib") or table["tsqr-tool-lib"]["consumes"]:
+        fail("users.conf: tsqr-tool-lib must have no consumed routing keys")
+    for u in ("tsqr-autheo", "tsqr-identity"):
+        if u in table and not table[u]["consumes"]:
+            fail(f"users.conf: {u} has no consumed routing keys")
+
 # Scenario: A provisioning failure stops the broker
-r = run(fail_on="set_topic_permissions", mode="failure")
+r = run(fail_on="import_definitions", mode="failure")
 if r.get("hung"):
     fail("failure: the entrypoint did not exit")
 if r["rc"] == 0:
-    fail("failure: the entrypoint exited with status 0 when set_topic_permissions failed")
+    fail("failure: the entrypoint exited with status 0 when import_definitions failed")
 if r["marker_exists"]:
     fail("failure: a ready marker exists after a provisioning failure")
 if "server-term" not in r["server_log"]:
