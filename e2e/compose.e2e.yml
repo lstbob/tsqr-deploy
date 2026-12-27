@@ -1,6 +1,14 @@
 services:
   mail:
     image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    restart: unless-stopped
+    tmpfs:
+      - "/tmp:uid=1000,gid=1000,size=64m"
     networks:
       - backend
     ports: ["127.0.0.1::8025"]
