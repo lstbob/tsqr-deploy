@@ -42,7 +42,11 @@ Services that use RabbitMQ must declare `rabbitmq: condition: service_healthy` u
 
 #### RabbitMQ users
 
-Each service connects with its own user. `rabbitmq/entrypoint.sh` sets these users from `rabbitmq/users.conf` on every broker start, and `rabbitmq` reports healthy only after that. A user has no tags. It can publish only the routing keys below to `tsqr.integration-events`, and it can configure, write and read only that exchange and its own `<user>.integration-events`, `.dlx` and `.dlq` resources.
+Each service connects with its own user. `rabbitmq/entrypoint.sh` declares the topology and sets these users from `rabbitmq/users.conf` on every broker start, and `rabbitmq` reports healthy only after that. The broker declares the durable topic exchange `tsqr.integration-events` and, for each user with consumed routing keys in `users.conf`, its queue `<user>.integration-events`, the dead-letter exchange `<user>.integration-events.dlx`, the dead-letter queue `<user>.integration-events.dlq` and the bindings. A user without a consumer (`-`) gets none of them. The services declare passively: `RabbitMq__DeclareTopology` is `false` for `tool-lib`, `autheo` and `identity`.
+
+A user has no tags. Its configure permission is `^$`, so it cannot declare, bind or delete an exchange. Its write permission is `^tsqr\.integration-events$`, and it can publish only the routing keys below. It can read only its own queue and dead-letter queue.
+
+To upgrade an existing broker, remove the exchanges and queues that older services created, or remove and recreate the `rabbitmqdata` volume. The entrypoint fails and stops the broker when an existing queue has different arguments.
 
 | User | Password variable | May publish |
 |---|---|---|
@@ -364,7 +368,7 @@ The service `support` keeps its ticket attachments on the volume `supportattachm
 
 **Caution:** `docker compose down -v` deletes the volume `supportattachments` with the attachments in it, together with `pgdata` and `pgbackups`.
 
-To check that the volume keeps its files, write a file in the folder with `docker compose exec support sh -c 'echo test > /var/lib/tsqr-support/attachments/check.txt'`, run `docker compose up -d --force-recreate support`, and read the file with `docker compose exec support cat /var/lib/tsqr-support/attachments/check.txt`.
+To check that the volume keeps its files, write a file in the folder with `docker compose exec support sh -c 'echo test > /var/lib/tsqr-support/attachments/check.txt'`, restart the service with `docker compose restart support`, and read the file with `docker compose exec support cat /var/lib/tsqr-support/attachments/check.txt`.
 
 List the sets:
 
