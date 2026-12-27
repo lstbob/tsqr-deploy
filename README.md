@@ -285,7 +285,7 @@ Every service container runs as a user that is not root. The settings are in `do
 | `migrate` | 1654 | 256m | `/tmp` (64m) |
 | `rabbitmq` | 999 | 512m | `/tmp` (64m) |
 | `tool-lib`, `autheo`, `support`, `soup-kitchen`, `communities`, `learning`, `gateway` | 1654 | 512m | `/tmp` (64m) |
-| `identity` | 1654 | 512m | `/tmp` (64m), `/app/avatars` (64m) |
+| `identity` | 1654 | 512m | `/tmp` (64m); volume `identity-avatars` at `/app/avatars` |
 | `ui` | 1000 | 512m | `/tmp`, `/app/.next/cache` |
 | `support-ui` | 101 | 128m | `/tmp`, `/var/cache/nginx`, `/run` |
 
@@ -293,7 +293,7 @@ Each tmpfs for a .NET service has a size limit of 64m, so a large write fails an
 
 The .NET health checks use a bash TCP probe to `/api/health`. The images do not need `curl` for it.
 
-**Caution:** The identity avatars are on a tmpfs at `/app/avatars`. A container restart deletes them. Persistent avatar storage is a follow-up.
+**Caution:** The identity avatars (profile pictures, which are personal data) are on the volume `identity-avatars` at `/app/avatars`. They survive a restart and `docker compose up --build`. `docker compose down -v` deletes them.
 
 The service `support` has one persistent volume, `supportattachments`, at `/var/lib/tsqr-support/attachments`. See [Backup and restore](#backup-and-restore).
 
