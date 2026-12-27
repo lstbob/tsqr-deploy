@@ -16,7 +16,7 @@ Docker Compose orchestration for the full TSQR microservice architecture.
                           └──────┬──┘  └────┬────┘  └─┬──────┘  └───────────┘
                                  │          │          │
                               ┌──▼──────────▼──────────▼──┐
-                              │      postgres:16           │
+                              │      postgres:19           │
                               │  tsqr_tool_library        │
                               │  tsqr_autheo              │
                               │  tsqr_support             │
@@ -34,8 +34,8 @@ Docker Compose orchestration for the full TSQR microservice architecture.
 | `support` | .NET 10 / Dapper | — | 8080 | Support backend — tickets, uptime, contact (internal) |
 | `learning` | .NET 10 / Dapper | — | 8080 | Learning API (internal, reached only through the gateway at `/api/learning`; port 5100 is for local runs only) |
 | `support-ui` | Angular 20 / nginx | **4200** (`127.0.0.1`) | 80 | Support portal frontend (standalone, proxies /api to support backend) |
-| `postgres` | PostgreSQL 16 | 5432 (`127.0.0.1`) | 5432 | Database — one database per service (exposed for admin tools only) |
-| `backup` | PostgreSQL 16 client tools | — | — | Writes a `pg_dump -Fc` dump of every database to the `pgbackups` volume on a schedule. See [Backup and restore](#backup-and-restore) |
+| `postgres` | PostgreSQL 19 | 5432 (`127.0.0.1`) | 5432 | Database — one database per service (exposed for admin tools only) |
+| `backup` | PostgreSQL 19 client tools | — | — | Writes a `pg_dump -Fc` dump of every database to the `pgbackups` volume on a schedule. See [Backup and restore](#backup-and-restore) |
 | `rabbitmq` | RabbitMQ 4.1 (management) | 15672 (loopback) | 5672, 15672 | Message broker for integration events. AMQP is reachable only as `rabbitmq:5672` on the `data` network; the management UI is at `http://localhost:15672` on the host only for local development |
 
 Services that use RabbitMQ must declare `rabbitmq: condition: service_healthy` under `depends_on`. After an update, add `RABBITMQ_USER` and `RABBITMQ_PASSWORD` to your `.env`; compose stops without the password.
@@ -349,7 +349,7 @@ The volume `pgbackups` is on the same host and disk as `pgdata`. Copy a set off 
 List the sets:
 
 ```bash
-docker compose exec backup ls -1 /var/lib/postgresql/data
+docker compose exec backup ls -1 /var/lib/postgresql
 ```
 
 Run a backup now:
@@ -368,17 +368,32 @@ docker compose exec backup bash /usr/local/bin/db-backup.sh --once
 4. Choose a set `<stamp>`. Do not start the service `backup` yet: its first backup of the new empty databases deletes the oldest sets. Restore every dump of the set in a one-off container that runs no backup:
 
    ```bash
-   docker compose run --rm --no-deps --entrypoint bash backup -c 'for f in /var/lib/postgresql/data/<stamp>/*.dump; do db=$(basename "$f" .dump); pg_restore --clean --if-exists --no-password -d "$db" "$f" || exit 1; done'
+   docker compose run --rm --no-deps --entrypoint bash backup -c 'for f in /var/lib/postgresql/<stamp>/*.dump; do db=$(basename "$f" .dump); pg_restore --clean --if-exists --no-password -d "$db" "$f" || exit 1; done'
    ```
 
 5. Start the stack: `docker compose up -d --wait`. The service `backup` starts and writes a first backup of the restored data.
 6. Make sure `curl -sf http://localhost:5000/api/auth/health` returns status 200, and sign in as the admin.
+
+### Upgrade PostgreSQL to a new major version
+
+PostgreSQL 19 cannot read a `pgdata` volume that an older major version created. It stops with an error and does not change the volume. Move the data with a backup set.
+
+**Caution:** do steps 1 and 2 before you update the checkout.
+
+1. With the old stack, stop every service that writes data. Keep `postgres` and `backup` running. Then write a backup set, and note its name `<stamp>`: `docker compose exec backup bash /usr/local/bin/db-backup.sh --once`
+2. Copy the set off the host.
+3. Update the checkout.
+4. Do the steps in [Restore into an empty stack](#restore-into-an-empty-stack) with the set `<stamp>`.
 
 ### Restore test
 
 - Date: 2026-12-12
 - Set: `20261212T151918Z` (7 dumps)
 - Result: passed for the database layer. A probe table in `tsqr_communities` was lost when the `pgdata` volume was removed. After the restore commands it was back with its row, and `pg_restore` exited with code 0 for all seven dumps. The test stack held only `postgres` and `backup`, because the service repositories were not present. The start of the services (start the stack and the health check) was not run. A full-stack run is still open.
+
+- Date: 2026-12-27
+- Test: upgrade from PostgreSQL 16.16 to 19.0 with `postgres` and `backup` only.
+- Result: passed. PostgreSQL 19 refused the old volume. After the restore commands, a probe row in `tsqr_communities` was back.
 
 ## Viewing Logs
 
