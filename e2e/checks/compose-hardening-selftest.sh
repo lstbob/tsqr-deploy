@@ -80,12 +80,82 @@ mutate "no tmpfs at /tmp" m9 replace 'tmpfs: \[/tmp\]' 'tmpfs: [/run]'
 mutate "privileged" m10 append '    privileged: true'
 # REQ-8, REQ-10
 mutate "a curl health check" m11 append '    healthcheck: {test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/health || exit 1"]}'
-# REQ-11, REQ-10
-identity_no_avatars() { replace '^  a:' '  identity:' "$1"; append '    healthcheck: {test: ["CMD", "true"]}' "$1"; }
-identity_avatars() { identity_no_avatars "$1"; replace 'tmpfs: \[/tmp\]' 'tmpfs: [/tmp, "/app/avatars:uid=1654,gid=1654"]' "$1"; }
-mutate "identity without avatars tmpfs" m12 identity_no_avatars
-cp "$tmp/ok.yml" "$tmp/m12ok.yml"; identity_avatars "$tmp/m12ok.yml"
-bash "$CHECK" "$tmp/m12ok.yml" >/dev/null 2>&1 || fail "The check passes for identity with an avatars tmpfs"
+# REQ-5
+identity_file() {
+  local file="$1" svc_extra="$2" top="$3"
+  cat > "$file" <<YML
+services:
+  identity:
+    image: x
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    restart: unless-stopped
+    tmpfs: [/tmp]
+    healthcheck: {test: ["CMD", "true"]}
+$svc_extra
+$top
+YML
+}
+VOL_OK='    volumes: [identity-avatars:/app/avatars]'
+TOP_OK='volumes:
+  identity-avatars:'
+identity_file "$tmp/id-ok.yml" "$VOL_OK" "$TOP_OK"
+bash "$CHECK" "$tmp/id-ok.yml" >/dev/null 2>&1 || fail "The check passes for identity with a declared named volume at /app/avatars"
+identity_file "$tmp/id-long.yml" '    volumes:
+      - type: volume
+        source: identity-avatars
+        target: /app/avatars' "$TOP_OK"
+bash "$CHECK" "$tmp/id-long.yml" >/dev/null 2>&1 || fail "The check passes for identity with a long-syntax named volume"
+identity_file "$tmp/id-none.yml" "" "volumes:
+  other:"
+expect_fail "The check fails for identity without a mount at /app/avatars" "$tmp/id-none.yml"
+identity_file "$tmp/id-tmpfs.yml" "" ""
+sed -i 's|tmpfs: \[/tmp\]|tmpfs: [/tmp, "/app/avatars:uid=1654,gid=1654"]|' "$tmp/id-tmpfs.yml"
+expect_fail "The check fails for identity with only a tmpfs at /app/avatars" "$tmp/id-tmpfs.yml"
+identity_file "$tmp/id-both.yml" "$VOL_OK" "$TOP_OK"
+sed -i 's|tmpfs: \[/tmp\]|tmpfs: [/tmp, "/app/avatars"]|' "$tmp/id-both.yml"
+expect_fail "The check fails for identity with a tmpfs and a volume at /app/avatars" "$tmp/id-both.yml"
+identity_file "$tmp/id-bind.yml" '    volumes: ["./avatars:/app/avatars"]' ""
+expect_fail "The check fails for identity with a bind mount at /app/avatars" "$tmp/id-bind.yml"
+identity_file "$tmp/id-abs.yml" '    volumes: ["/srv/avatars:/app/avatars"]' ""
+expect_fail "The check fails for identity with an absolute bind mount at /app/avatars" "$tmp/id-abs.yml"
+identity_file "$tmp/id-undecl.yml" "$VOL_OK" "volumes:
+  other:"
+expect_fail "The check fails for identity with an undeclared volume" "$tmp/id-undecl.yml"
+identity_file "$tmp/id-notop.yml" "$VOL_OK" ""
+expect_fail "The check fails for identity with no top-level volumes" "$tmp/id-notop.yml"
+
+# REQ-1, REQ-2, REQ-3, REQ-6
+python3 -I - "$ROOT/docker-compose.yml" <<'PY' || fail "The repository compose file keeps avatars on the named volume identity-avatars"
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1]))
+i = d["services"]["identity"]
+ok = "identity-avatars" in (d.get("volumes") or {})
+def tgt(v):
+    if isinstance(v, dict):
+        return v.get("source"), v.get("target"), v.get("type", "volume")
+    p = str(v).split(":")
+    return p[0], p[1] if len(p) > 1 else None, "volume"
+mounts = [tgt(v) for v in i.get("volumes") or []]
+ok = ok and ("identity-avatars", "/app/avatars", "volume") in mounts
+tm = [str(t).split(":")[0] for t in i.get("tmpfs") or []]
+ok = ok and "/app/avatars" not in tm and "/tmp" in tm
+ok = ok and i.get("read_only") is True and str(i.get("user")).split(":")[0] not in ("0", "root", "None")
+sys.exit(0 if ok else 1)
+PY
+
+# REQ-7
+python3 -I - "$ROOT/README.md" <<'PY' || fail "The README documents the avatars volume"
+import re, sys
+t = open(sys.argv[1]).read()
+m = re.search(r"^## Container hardening.*?(?=^## |\Z)", t, re.S | re.M)
+sec = m.group(0) if m else ""
+sys.exit(0 if "identity-avatars" in sec and re.search(r"docker compose down -v", sec) and "avatar" in sec.lower() else 1)
+PY
+
 # REQ-8, REQ-10
 mutate "autheo without health check" m13 replace '^  a:' '  autheo:'
 
