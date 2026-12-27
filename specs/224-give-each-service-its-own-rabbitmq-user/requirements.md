@@ -1,0 +1,22 @@
+# Requirements
+
+- REQ-1 (ubiquitous): The deploy stack shall define the RabbitMQ service users tsqr-tool-lib, tsqr-autheo and tsqr-identity in rabbitmq/users.conf, with the password variables RABBITMQ_TOOL_LIB_PASSWORD, RABBITMQ_AUTHEO_PASSWORD and RABBITMQ_IDENTITY_PASSWORD.
+- REQ-2 (event): When the service rabbitmq starts, the deploy stack shall create each missing service user and set the password of each existing service user to the value of its password variable.
+- REQ-3 (event): When the service rabbitmq starts, the deploy stack shall set the tags, the permissions and the topic permissions of each service user again from rabbitmq/users.conf.
+- REQ-4 (state): While the service users and their permissions are not yet set, the deploy stack shall not report the service rabbitmq as healthy.
+- REQ-5 (unwanted): If setting a service user or its permissions fails, then the deploy stack shall stop the broker and exit the rabbitmq container with a non-zero status.
+- REQ-6 (unwanted): If RABBITMQ_TOOL_LIB_PASSWORD, RABBITMQ_AUTHEO_PASSWORD or RABBITMQ_IDENTITY_PASSWORD is empty or not set, then the deploy stack shall stop docker compose with an error that names the variable.
+- REQ-7 (ubiquitous): The deploy stack shall connect tool-lib, autheo and identity to RabbitMQ as the users tsqr-tool-lib, tsqr-autheo and tsqr-identity, each with its own password variable.
+- REQ-8 (ubiquitous): The deploy stack shall pass RABBITMQ_USER and RABBITMQ_PASSWORD to no service except rabbitmq.
+- REQ-9 (ubiquitous): The deploy stack shall give each service user a topic permission on the exchange tsqr.integration-events. The write pattern allows only UserEmailChanged, UserNameChanged and UserRegistered for tsqr-identity, only AccountConfirmed and UserEmailChangeRejected for tsqr-autheo, and only routing keys that start with 'tool-library.' for tsqr-tool-lib.
+- REQ-10 (unwanted): If the user tsqr-autheo publishes a message with the routing key UserEmailChanged to the exchange tsqr.integration-events, then the deploy stack shall refuse the message with ACCESS_REFUSED.
+- REQ-11 (unwanted): If a service user publishes to the exchange tsqr.integration-events with a routing key that its write pattern does not allow, then the deploy stack shall refuse the message with ACCESS_REFUSED.
+- REQ-12 (event): When a service user publishes to the exchange tsqr.integration-events with a routing key that its write pattern allows, the deploy stack shall confirm the message.
+- REQ-13 (ubiquitous): The deploy stack shall limit the configure, write and read permissions of each service user in the virtual host '/' to the exchange tsqr.integration-events and to the resources <user>.integration-events, <user>.integration-events.dlx and <user>.integration-events.dlq.
+- REQ-14 (unwanted): If a service user reads from the queue of another service, then the deploy stack shall refuse the read with ACCESS_REFUSED.
+- REQ-15 (unwanted): If a service user publishes to an exchange outside its permitted resources, such as amq.topic, then the deploy stack shall refuse the message with ACCESS_REFUSED.
+- REQ-16 (ubiquitous): The deploy stack shall give the service users no user tags.
+- REQ-17 (state): While the stack runs, the deploy stack shall keep tool-lib connected to the broker as the user tsqr-tool-lib.
+- REQ-18 (ubiquitous): The deploy stack shall keep only values that start with CHANGE_ME_ for RABBITMQ_TOOL_LIB_PASSWORD, RABBITMQ_AUTHEO_PASSWORD and RABBITMQ_IDENTITY_PASSWORD in .env.example.
+- REQ-19 (event): When e2e/ci-prepare.sh creates an env file, the deploy stack shall write a new random value for RABBITMQ_TOOL_LIB_PASSWORD, RABBITMQ_AUTHEO_PASSWORD and RABBITMQ_IDENTITY_PASSWORD.
+- REQ-20 (ubiquitous): The deploy stack shall document the service users, their publish and read permissions, the three password variables, the upgrade step and the remaining exchange-binding risk in README.md and SECURITY.md.

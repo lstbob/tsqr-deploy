@@ -12,7 +12,7 @@ be treated as compromised.
 |---|---|---|---|
 | JWT signing key (HMAC, retired) | `tsqr-gateway` `appsettings.json`, `tsqr-tool-lib` `appsettings.json`, `docker-compose.yml` | Replaced by RS256: `JWT_PRIVATE_KEY_FILE` (a file secret, autheo only) and `JWT_PUBLIC_KEY_BASE64` (all verifiers) | The old HMAC key is no longer used. The old value `ThisIsASecretKeyForTsqrIdentity_...` (and the compose `dev-key-not-for-production-use-32chars!`) are burned and must not be reused. |
 | Postgres credentials | `docker-compose.yml`, `tsqr-tool-lib` `appsettings.json` | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `TOOL_LIB_CONNECTION` env (`.env`) | Set a strong DB password in `.env`. Each service connects with its own least-privilege role and password (`<SERVICE>_DB_PASSWORD`); rotate the DB role's password if the old `postgres/postgres` was ever used on a real instance. |
-| RabbitMQ credentials | none (new) | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` env (`.env`) | The broker is not reachable from outside the Docker network except the management UI on `127.0.0.1:15672`. Compose stops when `RABBITMQ_PASSWORD` is empty. The password applies when the `rabbitmqdata` volume is first created. Rotate it by changing `.env` and deleting the volume, or run `rabbitmqctl change_password`. |
+| RabbitMQ credentials | none (new) | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` (management admin only) and one user per service: `tsqr-tool-lib`, `tsqr-autheo`, `tsqr-identity` with `RABBITMQ_TOOL_LIB_PASSWORD`, `RABBITMQ_AUTHEO_PASSWORD`, `RABBITMQ_IDENTITY_PASSWORD` (`.env`) | The broker is not reachable from outside the Docker network except the management UI on `127.0.0.1:15672`. Each service user has no tags, topic permissions that limit the routing keys it may publish directly to `tsqr.integration-events` (a direct publish of `UserEmailChanged` is refused except for identity), and permissions limited to its own queues. A service user can still bypass the routing key limit through an exchange-to-exchange binding (see 'Remaining RabbitMQ risk'). Compose stops when a password is empty. Rotate a service password by changing `.env` and restarting `rabbitmq`; the entrypoint sets it again. |
 
 Autheo holds the only private key. Every other service validates with the public
 key and accepts only the `kid` values listed in `JWT_PUBLIC_KEYS` (or the single
@@ -122,7 +122,7 @@ URLs. No service runs with `Development`. A new service sets `Production`.
 ## Secrets that are still environment variables
 
 The database passwords (inside the connection strings), `GATEWAY_SERVICE_CREDENTIAL`, `IDENTITY_SERVICE_CREDENTIAL` and
-`RABBITMQ_PASSWORD` are still environment variables. The services read them as
+`RABBITMQ_PASSWORD`, `RABBITMQ_TOOL_LIB_PASSWORD`, `RABBITMQ_AUTHEO_PASSWORD` and `RABBITMQ_IDENTITY_PASSWORD` are still environment variables. The services read them as
 configuration values. A compose secret with `environment:` does not work on a
 read-only service, and a file secret needs file support in the service.
 
@@ -149,3 +149,16 @@ The volume `identity-avatars` holds user-uploaded profile images, which are pers
   drop one side of the dependency to resolve.
 - nginx terminates plain HTTP; TLS is expected to be terminated by an upstream
   ingress. Add HSTS there.
+
+## Remaining RabbitMQ risk: exchange-to-exchange bindings
+
+The routing key limit holds only for direct publishes to `tsqr.integration-events`. RabbitMQ permission patterns match a resource name whether it is an exchange or a queue, and the two have separate namespaces. A service user can therefore declare an exchange named like any name in its own configure, write and read set (`<user>.integration-events`, `.dlx` or `.dlq`), bind that exchange to `tsqr.integration-events`, and publish to it with any routing key. RabbitMQ checks topic permissions only on the exchange that receives the publish, and this user has no topic permission on its own exchange, so the message is forwarded. A false `UserEmailChanged` can reach the consumers this way. The per-service users still limit the damage compared with one shared administrator, but they do not close this path.
+
+Each service user also has configure permission on `tsqr.integration-events`, because publishers declare the exchange. Any of them can therefore delete the exchange. This removes the bindings of every consumer, and no event reaches a service until each consumer restarts and binds again.
+
+Follow-up in `tsqr-common` (to be opened as an issue there). Do one of these:
+
+- Give the service users an empty configure permission (`^$`). The provisioning step in `rabbitmq/entrypoint.sh` declares the exchange, `<user>.integration-events`, `.dlx`, `.dlq` and their bindings, and `tsqr-common` declares them passively. This closes the binding path and the exchange deletion.
+- Have publishers set the AMQP `user_id` property, which the broker checks against the connection user, and have consumers reject any event whose `user_id` is not the expected publisher (`tsqr-identity` or `tsqr-autheo`).
+
+Splitting publish and consume credentials alone does not close the path.
