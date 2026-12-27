@@ -102,8 +102,16 @@ got="$(probe tsqr-tool-lib publish --exchange "$X" --key tool-library.pickup-due
 # A service cannot publish the events of another service
 publish_expect tsqr-autheo UserEmailChanged "$X" REFUSED
 publish_expect tsqr-tool-lib UserEmailChanged "$X" REFUSED
+publish_expect tsqr-tool-lib AccountConfirmed "$X" REFUSED
 publish_expect tsqr-identity AccountConfirmed "$X" REFUSED
 publish_expect tsqr-autheo tool-library.return-reminder "$X" REFUSED
+
+# A service user can publish the events it owns
+publish_expect tsqr-identity UserEmailChanged "$X" ACCEPTED
+publish_expect tsqr-autheo AccountConfirmed "$X" ACCEPTED
+
+# A service user cannot publish to another exchange
+publish_expect tsqr-tool-lib UserEmailChanged amq.topic REFUSED
 
 # A service user can read its own queues
 for u in tsqr-autheo tsqr-identity; do
@@ -123,6 +131,11 @@ for u in tsqr-tool-lib tsqr-autheo tsqr-identity; do
   if [ -z "$(printf '%s\n' "$users_out" | awk -F'\t' -v u="$u" '$1 == u')" ]; then
     fail "the broker has no user $u"
   fi
+  line="$(printf '%s\n' "$users_out" | awk -F'\t' -v u="$u" '$1 == u { print $2 }')"
+  [ "$line" = "[]" ] || fail "user $u has tags: $line"
+  tp="$("${DC[@]}" exec -T rabbitmq rabbitmqctl -q list_user_topic_permissions "$u" 2>/dev/null | tr -d '\r')"
+  printf '%s\n' "$tp" | awk -F'\t' '$2 == "tsqr.integration-events" { found=1 } END { exit !found }' \
+    || fail "user $u has no topic permission on tsqr.integration-events"
 done
 
 admin="$("${DC[@]}" exec -T rabbitmq printenv RABBITMQ_DEFAULT_USER 2>/dev/null | tr -d '\r\n')"
@@ -133,6 +146,14 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 [ "$seen" = 1 ] || fail "tool-lib is not connected to the broker as tsqr-tool-lib"
+broker_log="$("${DC[@]}" logs --no-color rabbitmq 2>&1 | tr -d '\r')"
+if printf '%s\n' "$broker_log" | grep -i 'access_refused\|access to' | grep -q 'tsqr-tool-lib'; then
+  fail "the broker log shows a refused access of tsqr-tool-lib"
+fi
+toollib_log="$("${DC[@]}" logs --no-color tool-lib 2>&1 | tr -d '\r')"
+if printf '%s\n' "$toollib_log" | grep -qi 'retrying exchange declaration\|ACCESS_REFUSED'; then
+  fail "the tool-lib log shows a refused exchange declaration or ACCESS_REFUSED"
+fi
 if [ -n "$admin" ] && printf '%s\n' "$conns" | cut -f1 | grep -qxF -- "$admin"; then
   fail "a service is connected to the broker as the admin user $admin"
 fi
