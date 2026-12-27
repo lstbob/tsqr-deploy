@@ -152,4 +152,6 @@ The volume `pgbackups` holds a full copy of the sensitive guest, donor and membe
 
 A service user may declare its own `<user>.integration-events.dlx` exchange, which the consumer needs. With write permission on `tsqr.integration-events`, it can bind that exchange to `tsqr.integration-events` and publish to it. RabbitMQ checks topic permissions only on the exchange that receives the publish, so this path skips the routing key limit.
 
-Follow-up: split publish and consume credentials in `tsqr-common`, so that a consumer needs no configure permission on exchanges.
+Each service user also has configure permission on `tsqr.integration-events`, because publishers declare the exchange. Any of them can therefore delete the exchange. This removes the bindings of every consumer, and no event reaches a service until each consumer restarts and binds again.
+
+Follow-up: split publish and consume credentials in `tsqr-common`, so that a consumer needs no configure permission on exchanges, and publishers declare the exchange only passively.

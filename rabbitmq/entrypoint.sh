@@ -36,9 +36,9 @@ provision() {
   for i in "${!u_name[@]}"; do
     user="${u_name[$i]}"; var="${u_var[$i]}"; write="${u_write[$i]}"; read_pattern="${u_read[$i]}"
     if grep -qxF -- "$user" <<< "$existing"; then
-      rabbitmqctl change_password "$user" "${!var}" || return 1
+      printf '%s' "${!var}" | rabbitmqctl change_password "$user" || return 1
     else
-      rabbitmqctl add_user "$user" "${!var}" || return 1
+      printf '%s' "${!var}" | rabbitmqctl add_user "$user" || return 1
     fi
     rabbitmqctl set_user_tags "$user" || return 1
     esc="${user//./\\.}"
@@ -59,8 +59,9 @@ fi
 
 status=0
 wait "$server" || status=$?
-if [[ $status -ne 0 ]]; then
+if [[ $status -gt 128 ]]; then
   # a forwarded signal interrupts the first wait; wait for the server to finish
+  status=0
   wait "$server" 2>/dev/null || status=$?
 fi
 exit "$status"
