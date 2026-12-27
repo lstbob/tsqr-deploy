@@ -133,6 +133,8 @@ and then moves its values to file secrets.
 
 The volume `pgbackups` holds a full copy of the sensitive guest, donor and member data, so it needs the same protection as the volume `pgdata`. The dumps are not encrypted. The service `backup` uses the PostgreSQL superuser from `.env`. Copy backup sets off the host, and protect each copy in the same way. `docker compose down -v` deletes `pgbackups`.
 
+The volume `identity-avatars` holds user-uploaded profile images, which are personal data. `docker compose down -v` deletes it.
+
 ## Notes / known follow-ups (not addressed here)
 
 - Autheo fails fast on startup if the RSA private key is missing or invalid;
