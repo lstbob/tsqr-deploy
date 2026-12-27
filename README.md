@@ -36,9 +36,21 @@ Docker Compose orchestration for the full TSQR microservice architecture.
 | `support-ui` | Angular 20 / nginx | **4200** (`127.0.0.1`) | 80 | Support portal frontend (standalone, proxies /api to support backend) |
 | `postgres` | PostgreSQL 19 | 5432 (`127.0.0.1`) | 5432 | Database — one database per service (exposed for admin tools only) |
 | `backup` | PostgreSQL 19 client tools | — | — | Writes a `pg_dump -Fc` dump of every database to the `pgbackups` volume on a schedule. See [Backup and restore](#backup-and-restore) |
-| `rabbitmq` | RabbitMQ 4.1 (management) | 15672 (loopback) | 5672, 15672 | Message broker for integration events. AMQP is reachable only as `rabbitmq:5672` on the `data` network; the management UI is at `http://localhost:15672` on the host only for local development |
+| `rabbitmq` | RabbitMQ 4.4 (management) | 15672 (loopback) | 5672, 15672 | Message broker for integration events. AMQP is reachable only as `rabbitmq:5672` on the `data` network; the management UI is at `http://localhost:15672` on the host only for local development |
 
-Services that use RabbitMQ must declare `rabbitmq: condition: service_healthy` under `depends_on`. After an update, add `RABBITMQ_USER` and `RABBITMQ_PASSWORD` to your `.env`; compose stops without the password.
+Services that use RabbitMQ must declare `rabbitmq: condition: service_healthy` under `depends_on`. After an update, add `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `RABBITMQ_TOOL_LIB_PASSWORD`, `RABBITMQ_AUTHEO_PASSWORD` and `RABBITMQ_IDENTITY_PASSWORD` to your `.env`; compose stops without them.
+
+#### RabbitMQ users
+
+Each service connects with its own user. `rabbitmq/entrypoint.sh` sets these users from `rabbitmq/users.conf` on every broker start, and `rabbitmq` reports healthy only after that. A user has no tags. It can publish only the routing keys below to `tsqr.integration-events`, and it can configure, write and read only that exchange and its own `<user>.integration-events`, `.dlx` and `.dlq` resources.
+
+| User | Password variable | May publish |
+|---|---|---|
+| `tsqr-tool-lib` | `RABBITMQ_TOOL_LIB_PASSWORD` | routing keys that start with `tool-library.` |
+| `tsqr-autheo` | `RABBITMQ_AUTHEO_PASSWORD` | `AccountConfirmed`, `UserEmailChangeRejected` |
+| `tsqr-identity` | `RABBITMQ_IDENTITY_PASSWORD` | `UserEmailChanged`, `UserNameChanged`, `UserRegistered` |
+
+`RABBITMQ_USER` is the administrator for the management UI only, and no service uses it. A service sets `RabbitMq:Consumer:ServiceName` to its user name.
 
 ## Networks
 
@@ -421,7 +433,8 @@ Key environment variables (set in `.env`):
 | Variable | Description |
 |----------|-------------|
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` | PostgreSQL superuser credentials |
-| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | RabbitMQ default user and password. The password is required and only applies when the `rabbitmqdata` volume is first created |
+| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | RabbitMQ administrator for the management UI. The password is required and only applies when the `rabbitmqdata` volume is first created |
+| `RABBITMQ_TOOL_LIB_PASSWORD` / `RABBITMQ_AUTHEO_PASSWORD` / `RABBITMQ_IDENTITY_PASSWORD` | Passwords of the RabbitMQ users `tsqr-tool-lib`, `tsqr-autheo` and `tsqr-identity`. Required. Set again on every broker start |
 | `BACKUP_INTERVAL_SECONDS` / `BACKUP_RETENTION_COUNT` | Seconds between two backups (default `86400`) and the number of backup sets to keep (default `7`). Both must be positive integers |
 | `TSQR_OWNER_PASSWORD` / `<SERVICE>_DB_PASSWORD` | Passwords of the owner role and of each service role |
 | `TOOL_LIB_CONNECTION` | tool-lib → PostgreSQL connection string |

@@ -152,12 +152,18 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+      RABBITMQ_TOOL_LIB_PASSWORD: ${RABBITMQ_TOOL_LIB_PASSWORD:?Set RABBITMQ_TOOL_LIB_PASSWORD in .env}
+      RABBITMQ_AUTHEO_PASSWORD: ${RABBITMQ_AUTHEO_PASSWORD:?Set RABBITMQ_AUTHEO_PASSWORD in .env}
+      RABBITMQ_IDENTITY_PASSWORD: ${RABBITMQ_IDENTITY_PASSWORD:?Set RABBITMQ_IDENTITY_PASSWORD in .env}
+    entrypoint: ["bash", "/opt/tsqr-rabbitmq/entrypoint.sh"]
+    command: ["rabbitmq-server"]
     ports:
       - "127.0.0.1:15672:15672"
     volumes:
       - rabbitmqdata:/var/lib/rabbitmq
+      - ./rabbitmq:/opt/tsqr-rabbitmq:ro
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      test: ["CMD", "bash", "-c", "rabbitmq-diagnostics -q ping && test -f /tmp/tsqr-rabbitmq-users-ready"]
       interval: 10s
       timeout: 10s
       retries: 10
@@ -206,8 +212,8 @@ services:
       <<: *behind-gateway
       ConnectionStrings__DefaultConnection: ${TOOL_LIB_CONNECTION}
       RabbitMq__Host: rabbitmq
-      RabbitMq__User: ${RABBITMQ_USER}
-      RabbitMq__Password: ${RABBITMQ_PASSWORD}
+      RabbitMq__User: tsqr-tool-lib
+      RabbitMq__Password: ${RABBITMQ_TOOL_LIB_PASSWORD:?Set RABBITMQ_TOOL_LIB_PASSWORD in .env}
       Jwt__Audience: tsqr-tool-lib
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
@@ -235,9 +241,14 @@ services:
         condition: service_healthy
       tool-lib:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
       <<: *smtp
       ConnectionStrings__DefaultConnection: ${AUTHEO_CONNECTION}
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: tsqr-autheo
+      RabbitMq__Password: ${RABBITMQ_AUTHEO_PASSWORD:?Set RABBITMQ_AUTHEO_PASSWORD in .env}
       # The private key is a file secret that only autheo mounts. Verifiers get the public key.
       Jwt__Audience: tsqr-autheo
       Jwt__UserAudience: tsqr-gateway
@@ -274,9 +285,14 @@ services:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
       <<: [*smtp, *behind-gateway]
       ConnectionStrings__IdentityDb: ${IDENTITY_CONNECTION}
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: tsqr-identity
+      RabbitMq__Password: ${RABBITMQ_IDENTITY_PASSWORD:?Set RABBITMQ_IDENTITY_PASSWORD in .env}
       Jwt__Audience: tsqr-identity
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
