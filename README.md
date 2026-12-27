@@ -364,6 +364,8 @@ The service `support` keeps its ticket attachments on the volume `supportattachm
 
 **Caution:** `docker compose down -v` deletes the volume `supportattachments` with the attachments in it, together with `pgdata` and `pgbackups`.
 
+To check that the volume keeps its files, write a file in the folder with `docker compose exec support sh -c 'echo test > /var/lib/tsqr-support/attachments/check.txt'`, run `docker compose up -d --force-recreate support`, and read the file with `docker compose exec support cat /var/lib/tsqr-support/attachments/check.txt`.
+
 List the sets:
 
 ```bash
@@ -412,8 +414,6 @@ PostgreSQL 19 cannot read a `pgdata` volume that an older major version created.
 - Date: 2026-12-27
 - Test: upgrade from PostgreSQL 16.16 to 19.0 with `postgres` and `backup` only.
 - Result: passed. PostgreSQL 19 refused the old volume. After the restore commands, a probe row in `tsqr_communities` was back.
-
-To check that the volume keeps its files, write a file in the folder with `docker compose exec support sh -c 'echo test > /var/lib/tsqr-support/attachments/check.txt'`, run `docker compose up -d --force-recreate support`, and read the file with `docker compose exec support cat /var/lib/tsqr-support/attachments/check.txt`.
 
 ## Viewing Logs
 

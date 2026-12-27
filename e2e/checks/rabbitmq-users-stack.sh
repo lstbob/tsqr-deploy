@@ -105,12 +105,12 @@ done
 admin="$("${DC[@]}" exec -T rabbitmq printenv RABBITMQ_DEFAULT_USER 2>/dev/null | tr -d '\r\n')"
 seen=0
 for _ in $(seq 1 30); do
-  conns="$("${DC[@]}" exec -T rabbitmq rabbitmqctl -q list_connections user 2>/dev/null | tr -d '\r')"
-  if printf '%s\n' "$conns" | grep -qx tsqr-tool-lib; then seen=1; break; fi
+  conns="$("${DC[@]}" exec -T rabbitmq rabbitmqctl -q list_connections user peer_host 2>/dev/null | tr -d '\r')"
+  if printf '%s\n' "$conns" | awk -F'\t' '$1 == "tsqr-tool-lib" && $2 !~ /^(127\.|::1$|::ffff:127\.)/ { found=1 } END { exit !found }'; then seen=1; break; fi
   sleep 2
 done
 [ "$seen" = 1 ] || fail "tool-lib is not connected to the broker as tsqr-tool-lib"
-if [ -n "$admin" ] && printf '%s\n' "$conns" | grep -qx "$admin"; then
+if [ -n "$admin" ] && printf '%s\n' "$conns" | cut -f1 | grep -qxF -- "$admin"; then
   fail "a service is connected to the broker as the admin user $admin"
 fi
 
