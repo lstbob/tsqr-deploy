@@ -43,7 +43,6 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$WORK/jwt-pri
 openssl rsa -in "$WORK/jwt-private.pem" -pubout -out "$WORK/jwt-public.pem" 2>/dev/null
 
 DB_PASSWORD="$(openssl rand -hex 16)"
-INTERNAL_KEY="$(openssl rand -hex 32)"
 ROLE_PASSWORD_SEDS=()
 for name in $(sed -n 's/^\([A-Z_]*_PASSWORD\|[A-Z_]*_DB_PASSWORD\)=CHANGE_ME_.*/\1/p' "$TEMPLATE" | grep -v '^POSTGRES_PASSWORD$'); do
   ROLE_PASSWORD_SEDS+=(-e "s|^$name=CHANGE_ME_.*|$name=$(openssl rand -hex 16)|")
@@ -61,7 +60,8 @@ sed \
   -e "s|CHANGE_ME_strong_db_password|$DB_PASSWORD|g" \
   -e "s|^JWT_PRIVATE_KEY_FILE=.*|JWT_PRIVATE_KEY_FILE=$KEY_PATH|" \
   -e "s|^JWT_PUBLIC_KEY_BASE64=.*|JWT_PUBLIC_KEY_BASE64=$PUBLIC_B64|" \
-  -e "s|^INTERNAL_API_KEY=.*|INTERNAL_API_KEY=$INTERNAL_KEY|" \
+  -e "s|^GATEWAY_SERVICE_CREDENTIAL=.*|GATEWAY_SERVICE_CREDENTIAL=$(openssl rand -hex 32)|" \
+  -e "s|^IDENTITY_SERVICE_CREDENTIAL=.*|IDENTITY_SERVICE_CREDENTIAL=$(openssl rand -hex 32)|" \
   -e "s|^GITHUB_PACKAGES_TOKEN=.*|GITHUB_PACKAGES_TOKEN=${GITHUB_PACKAGES_TOKEN:-unused}|" \
   "$TEMPLATE" > "$ENV_FILE"
 chmod 600 "$ENV_FILE"

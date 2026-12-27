@@ -24,7 +24,7 @@ fi
 P="bishop-e2e-$RUN_ID"
 DC=(docker compose -p "$P" -f "$DEPLOY/docker-compose.yml" -f "$SCRIPT_DIR/compose.e2e.yml" --env-file "$DEPLOY_ENV")
 
-SERVICES=(postgres rabbitmq autheo identity tool-lib support soup-kitchen communities learning gateway)
+SERVICES=(postgres rabbitmq mail autheo identity tool-lib support soup-kitchen communities learning gateway)
 if [ "$WITH_UI" = "1" ]; then
   SERVICES+=(ui support-ui)
 fi
@@ -56,6 +56,8 @@ export TSQR_ADMIN_EMAIL="$ADMIN_EMAIL" TSQR_ADMIN_PASSWORD_HASH="$ADMIN_HASH"
 
 PORT="$("${DC[@]}" port gateway 8080 | sed 's/.*://')"
 [ -n "$PORT" ] || fail "no gateway port"
+MAIL_PORT="$("${DC[@]}" port mail 8025 | sed 's/.*://')"
+[ -n "$MAIL_PORT" ] || fail "no mail port"
 
 UI_PORT=""
 SUPPORT_UI_PORT=""
@@ -77,6 +79,7 @@ done
 [ "$healthy" = "1" ] || fail "/api/auth/health not ready after 60 s"
 
 echo "BISHOP_ENV TSQR_BASE_URL=http://127.0.0.1:$PORT"
+echo "BISHOP_ENV TSQR_MAIL_URL=http://127.0.0.1:$MAIL_PORT"
 echo "BISHOP_ENV TSQR_ADMIN_EMAIL=$ADMIN_EMAIL"
 echo "BISHOP_ENV TSQR_ADMIN_PASSWORD=$ADMIN_PASSWORD"
 if [ "$WITH_UI" = "1" ]; then

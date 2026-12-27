@@ -1,4 +1,9 @@
 services:
+  mail:
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    networks:
+      - backend
+    ports: ["127.0.0.1::8025"]
   postgres:
     container_name: !reset null
     ports: !reset []
@@ -16,8 +21,19 @@ services:
       RateLimiting__Login__PermitLimit: "1000"
       RateLimiting__ForgotPassword__PermitLimit: "1000"
       RateLimiting__Register__PermitLimit: "1000"
+      Email__SmtpHost: mail
+      Email__SmtpPort: "1025"
+      Email__SmtpUseSsl: "false"
+      Email__SmtpUserName: ""
+      Email__SmtpPassword: ""
   identity:
     container_name: !reset null
+    environment:
+      Email__SmtpHost: mail
+      Email__SmtpPort: "1025"
+      Email__SmtpUseSsl: "false"
+      Email__SmtpUserName: ""
+      Email__SmtpPassword: ""
   support:
     container_name: !reset null
   gateway:

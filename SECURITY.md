@@ -30,9 +30,13 @@ Each token is scoped to exactly one audience:
   rejected by service B.
 - The exchange endpoint is `POST /internal/auth/exchange` on autheo, outside
   `/api` so it cannot be reached through a public gateway catch-all route. It
-  requires the shared `INTERNAL_API_KEY` in `X-Internal-Api-Key` and accepts
-  source tokens for `tsqr-gateway` and `tsqr-identity` by default.
-- The gateway now requires `InternalApi__Key` and fails fast without it.
+  requires the credential of the calling service in `X-Service-Credential` and
+  accepts source tokens for `tsqr-gateway` and `tsqr-identity` by default.
+- The gateway credential (`GATEWAY_SERVICE_CREDENTIAL`) gets tokens for every
+  service. The identity credential (`IDENTITY_SERVICE_CREDENTIAL`) gets tokens
+  for autheo only, and it is the only one that can change an email. To replace
+  one, set a new value and restart autheo and that service together.
+- The gateway requires `Autheo__ServiceCredential` and fails fast without it.
   Identity uses the same exchange endpoint before calling autheo's internal
   change-email endpoint, preserving the user's `sub` and claims without
   forwarding an identity-audience token to autheo.
@@ -117,7 +121,7 @@ URLs. No service runs with `Development`. A new service sets `Production`.
 
 ## Secrets that are still environment variables
 
-The database passwords (inside the connection strings), `INTERNAL_API_KEY` and
+The database passwords (inside the connection strings), `GATEWAY_SERVICE_CREDENTIAL`, `IDENTITY_SERVICE_CREDENTIAL` and
 `RABBITMQ_PASSWORD` are still environment variables. The services read them as
 configuration values. A compose secret with `environment:` does not work on a
 read-only service, and a file secret needs file support in the service.
