@@ -141,7 +141,7 @@ for path in files[1:]:
         continue
     for name, svc in (doc.get("services") or {}).items():
         if base is not None and name not in (base.get("services") or {}):
-            check_service(path, name, svc or {})
+            check_service(path, name, svc or {}, declared)
             continue
         for key in HARDENING_KEYS:
             if isinstance(svc, dict) and key in svc:
