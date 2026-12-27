@@ -177,6 +177,12 @@ printf 'services:\n  a:\n    container_name: !reset null\n' > "$tmp/reset.yml"
 bash "$CHECK" "$tmp/ok.yml" "$tmp/reset.yml" >/dev/null 2>&1 || fail "The check reads !reset tags"
 
 # REQ-10
+sed 's/^  a:/  extra:/' "$tmp/ok.yml" > "$tmp/extra.yml"
+bash "$CHECK" "$tmp/ok.yml" "$tmp/extra.yml" >/dev/null 2>&1 || fail "The check passes for a hardened service that only an override file has"
+printf 'services:\n  extra:\n    image: x\n' > "$tmp/extra-open.yml"
+expect_fail "The check fails when a service that only an override file has is not hardened" "$tmp/ok.yml" "$tmp/extra-open.yml"
+
+# REQ-10
 expect_fail "The check fails when a compose file is missing" "$tmp/missing.yml"
 
 [ "$failed" -eq 0 ] && echo "PASS: compose-hardening check behaves as specified"

@@ -140,6 +140,9 @@ for path in files[1:]:
     if doc is None:
         continue
     for name, svc in (doc.get("services") or {}).items():
+        if base is not None and name not in (base.get("services") or {}):
+            check_service(path, name, svc or {})
+            continue
         for key in HARDENING_KEYS:
             if isinstance(svc, dict) and key in svc:
                 failures.append(f"{path}: {name}: override changes hardening key {key}")
