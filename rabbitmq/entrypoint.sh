@@ -27,8 +27,8 @@ write_definitions() {
     [[ "${u_consumes[$i]}" == "-" ]] && continue
     user="${u_name[$i]}"
     q="$user.integration-events"; x="$q.dlx"; d="$q.dlq"
-    queues+="${queues:+,}{\"name\":\"$q\",\"vhost\":\"/\",\"durable\":true,\"auto_delete\":false,\"arguments\":{\"x-dead-letter-exchange\":\"$x\"}}"
-    queues+=",{\"name\":\"$d\",\"vhost\":\"/\",\"durable\":true,\"auto_delete\":false,\"arguments\":{}}"
+    queues+="${queues:+,}{\"name\":\"$q\",\"vhost\":\"/\",\"durable\":true,\"auto_delete\":false,\"arguments\":{\"x-queue-type\":\"quorum\",\"x-delivery-limit\":5,\"x-dead-letter-exchange\":\"$x\"}}"
+    queues+=",{\"name\":\"$d\",\"vhost\":\"/\",\"durable\":true,\"auto_delete\":false,\"arguments\":{\"x-queue-type\":\"quorum\"}}"
     exchanges+=",{\"name\":\"$x\",\"vhost\":\"/\",\"type\":\"fanout\",\"durable\":true,\"auto_delete\":false,\"internal\":false,\"arguments\":{}}"
     bindings+="${bindings:+,}{\"source\":\"$x\",\"vhost\":\"/\",\"destination\":\"$d\",\"destination_type\":\"queue\",\"routing_key\":\"\",\"arguments\":{}}"
     IFS=, read -ra keys <<< "${u_consumes[$i]}"
