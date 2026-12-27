@@ -1,0 +1,262 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+if ! python3 -I -c 'import yaml' 2>/dev/null; then
+  echo "FAIL: python3 module yaml (PyYAML) is not installed" >&2
+  exit 1
+fi
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+mkdir -p "$WORK/stack/tsqr-deploy"
+cp "$ROOT/.env.example" "$WORK/stack/tsqr-deploy/.env.example"
+for repo in tsqr-autheo tsqr-identity tsqr-tool-lib tsqr-support tsqr-soup-kitchen tsqr-communities tsqr-learning tsqr-gateway; do
+  mkdir -p "$WORK/stack/$repo"
+done
+bash "$ROOT/e2e/ci-prepare.sh" "$WORK/stack" "$WORK/env1" >/dev/null 2>&1
+bash "$ROOT/e2e/ci-prepare.sh" "$WORK/stack" "$WORK/env2" >/dev/null 2>&1
+
+python3 -I - "$ROOT" "$WORK" <<'PY'
+import os
+import re
+import subprocess
+import sys
+
+import yaml
+
+root, work = sys.argv[1], sys.argv[2]
+failures = []
+
+USERS = ["tsqr-tool-lib", "tsqr-autheo", "tsqr-identity"]
+VARS = {
+    "tsqr-tool-lib": "RABBITMQ_TOOL_LIB_PASSWORD",
+    "tsqr-autheo": "RABBITMQ_AUTHEO_PASSWORD",
+    "tsqr-identity": "RABBITMQ_IDENTITY_PASSWORD",
+}
+OWNERS = {
+    "UserEmailChanged": "tsqr-identity",
+    "UserNameChanged": "tsqr-identity",
+    "UserRegistered": "tsqr-identity",
+    "AccountConfirmed": "tsqr-autheo",
+    "UserEmailChangeRejected": "tsqr-autheo",
+    "tool-library.pickup-due-reminder": "tsqr-tool-lib",
+    "tool-library.return-reminder": "tsqr-tool-lib",
+}
+
+
+def fail(msg):
+    failures.append(msg)
+
+
+def read(rel):
+    p = os.path.join(root, rel)
+    if not os.path.isfile(p):
+        fail(f"{rel} is missing")
+        return ""
+    with open(p, encoding="utf-8") as h:
+        return h.read()
+
+
+class Loader(yaml.SafeLoader):
+    pass
+
+
+def _tagged(loader, suffix, node):
+    if isinstance(node, yaml.SequenceNode):
+        value = loader.construct_sequence(node, deep=True)
+    elif isinstance(node, yaml.MappingNode):
+        value = loader.construct_mapping(node, deep=True)
+    else:
+        value = loader.construct_scalar(node)
+    if suffix == "reset":
+        return [] if isinstance(node, yaml.SequenceNode) else None
+    return value
+
+
+Loader.add_multi_constructor("!", _tagged)
+
+
+def load(rel):
+    text = read(rel)
+    return (yaml.load(text, Loader=Loader) or {}) if text else {}
+
+
+def env_of(service):
+    env = service.get("environment") or {}
+    if isinstance(env, list):
+        env = dict(e.split("=", 1) for e in env if "=" in e)
+    return {k: str(v) for k, v in env.items()}
+
+
+def parse_users():
+    table = {}
+    text = read("rabbitmq/users.conf")
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        parts = s.split()
+        if len(parts) != 4:
+            fail(f"REQ-1: users.conf line does not have four fields: {s}")
+            continue
+        table[parts[0]] = {"var": parts[1], "write": parts[2], "read": parts[3]}
+    return table
+
+
+table = parse_users()
+
+# Only the owner of an event may publish its routing key (REQ-1, REQ-9)
+if sorted(table) != sorted(USERS):
+    fail(f"REQ-1: users.conf has users {sorted(table)}, expected {sorted(USERS)}")
+for key, owner in OWNERS.items():
+    allowed = sorted(u for u, row in table.items() if re.search(row["write"], key))
+    if allowed != [owner]:
+        fail(f"REQ-9: routing key '{key}' is allowed for {allowed}, expected only {owner}")
+
+# No look-alike routing key
+for u, row in table.items():
+    w = row["write"]
+    if not (w.startswith("^") and w.endswith("$")):
+        fail(f"REQ-9: write pattern of {u} is not anchored: {w}")
+    if "{" in w or "}" in w:
+        fail(f"REQ-9: write pattern of {u} contains a curly brace: {w}")
+    for key in ["UserEmailChangedX", "xUserEmailChanged", "#", "*", ""]:
+        if re.search(w, key):
+            fail(f"REQ-9: {u} may publish look-alike key '{key}'")
+
+# Service users and password variables (REQ-1)
+for u in USERS:
+    if u in table and table[u]["var"] != VARS[u]:
+        fail(f"REQ-1: {u} uses variable {table[u]['var']}, expected {VARS[u]}")
+
+compose = load("docker-compose.yml")
+services = compose.get("services") or {}
+
+# Each service connects with its own user (REQ-7, REQ-8)
+for svc_name, user in [("tool-lib", "tsqr-tool-lib"), ("autheo", "tsqr-autheo"), ("identity", "tsqr-identity")]:
+    env = env_of(services.get(svc_name) or {})
+    if env.get("RabbitMq__User") != user:
+        fail(f"REQ-7: {svc_name} RabbitMq__User is '{env.get('RabbitMq__User')}', expected {user}")
+    var = VARS[user]
+    if not re.search(r"\$\{" + var + r"[}:?]", env.get("RabbitMq__Password", "")):
+        fail(f"REQ-7: {svc_name} RabbitMq__Password does not come from {var}")
+    if env.get("RabbitMq__Host") != "rabbitmq":
+        fail(f"REQ-7: {svc_name} RabbitMq__Host is not rabbitmq")
+for svc_name, body in services.items():
+    if svc_name == "rabbitmq":
+        continue
+    dumped = yaml.dump(body)
+    if re.search(r"RABBITMQ_(USER|PASSWORD)\b", dumped):
+        fail(f"REQ-8: service {svc_name} reads RABBITMQ_USER or RABBITMQ_PASSWORD")
+for rel in ["docker-compose.yml", "e2e/compose.e2e.yml"]:
+    doc = load(rel)
+    for svc_name, body in (doc.get("services") or {}).items():
+        if svc_name != "rabbitmq" and re.search(r"RABBITMQ_(USER|PASSWORD)\b", yaml.dump(body or {})):
+            fail(f"REQ-8: {rel} service {svc_name} reads RABBITMQ_USER or RABBITMQ_PASSWORD")
+
+# The rabbitmq service has the three password variables with a stop on empty (REQ-6)
+rmq = services.get("rabbitmq") or {}
+renv = env_of(rmq)
+for u in USERS:
+    v = VARS[u]
+    if not re.search(r"\$\{" + v + r":\?", renv.get(v, "")):
+        fail(f"REQ-6: rabbitmq {v} does not use ':?' to stop on empty")
+
+# The broker is healthy only after the users are set (REQ-4)
+entry = read("rabbitmq/entrypoint.sh")
+m = re.search(r"TSQR_RABBITMQ_READY_FILE:-([^}\"']+)\}", entry)
+marker = m.group(1) if m else None
+if not marker:
+    fail("REQ-4: rabbitmq/entrypoint.sh has no default for TSQR_RABBITMQ_READY_FILE")
+hc = (rmq.get("healthcheck") or {}).get("test")
+hc_text = " ".join(hc) if isinstance(hc, list) else str(hc or "")
+if not hc_text:
+    fail("REQ-4: rabbitmq has no health check")
+if marker and marker not in hc_text:
+    fail(f"REQ-4: health check does not test the ready marker {marker}")
+if re.search(r"\b(curl|wget)\b", hc_text):
+    fail("REQ-4: health check uses curl or wget")
+entrypoint = rmq.get("entrypoint")
+ep_text = " ".join(entrypoint) if isinstance(entrypoint, list) else str(entrypoint or "")
+if "entrypoint.sh" not in ep_text:
+    fail("REQ-2: rabbitmq does not start rabbitmq/entrypoint.sh")
+if not any(str(v).startswith("./rabbitmq:") for v in rmq.get("volumes") or []):
+    fail("REQ-2: rabbitmq does not mount ./rabbitmq")
+
+# .env.example placeholders (REQ-18)
+example = read(".env.example")
+for u in USERS:
+    v = VARS[u]
+    lines = re.findall(r"^" + v + r"=(.*)$", example, re.M)
+    if len(lines) != 1 or not lines[0].startswith("CHANGE_ME_"):
+        fail(f"REQ-18: .env.example {v} is not a single CHANGE_ME_ placeholder")
+
+# ci-prepare.sh writes random values (REQ-19)
+vals = {}
+for n in ("env1", "env2"):
+    p = os.path.join(work, n)
+    text = open(p).read() if os.path.isfile(p) else ""
+    if not text:
+        fail(f"REQ-19: ci-prepare.sh did not write {n}")
+    for u in USERS:
+        v = VARS[u]
+        found = re.findall(r"^" + v + r"=(.*)$", text, re.M)
+        val = found[0] if len(found) == 1 else ""
+        if not val or val.startswith("CHANGE_ME"):
+            fail(f"REQ-19: {n} has no random value for {v}")
+        vals[(n, v)] = val
+for u in USERS:
+    v = VARS[u]
+    if vals.get(("env1", v)) == vals.get(("env2", v)):
+        fail(f"REQ-19: the two env files have the same value for {v}")
+
+# Docs (REQ-20)
+for rel in ["README.md", "SECURITY.md"]:
+    text = read(rel)
+    for token in USERS + list(VARS.values()):
+        if token not in text:
+            fail(f"REQ-20: {rel} does not name {token}")
+security = read("SECURITY.md")
+if not (re.search(r"binding", security, re.I) and re.search(r"exchange", security, re.I)
+        and re.search(r"residual|remaining|risk", security, re.I)):
+    fail("REQ-20: SECURITY.md does not describe the exchange binding risk")
+readme = read("README.md")
+if not re.search(r"upgrad", readme, re.I) or not re.search(r"publish", readme, re.I) or not re.search(r"\bread", readme, re.I):
+    fail("REQ-20: README.md does not describe publish and read permissions and the upgrade step")
+
+
+# Compose stops when a service password is missing (REQ-6)
+def compose_config(env_file):
+    return subprocess.run(
+        ["docker", "compose", "-f", os.path.join(root, "docker-compose.yml"), "--env-file", env_file, "config", "-q"],
+        capture_output=True, text=True, cwd=root,
+    )
+
+
+base = open(os.path.join(work, "env1")).read()
+for u in USERS:
+    v = VARS[u]
+    lines = [l for l in base.splitlines() if not l.startswith(v + "=")]
+    for variant, extra in (("empty", [v + "="]), ("unset", [])):
+        p = os.path.join(work, f"env-{v}-{variant}")
+        with open(p, "w") as h:
+            h.write("\n".join(lines + extra) + "\n")
+        r = compose_config(p)
+        out = r.stdout + r.stderr
+        if r.returncode == 0 or v not in out:
+            fail(f"REQ-6: docker compose config with {variant} {v} did not stop with an error that names it")
+ok = compose_config(os.path.join(work, "env1"))
+if ok.returncode != 0:
+    fail("REQ-6: docker compose config fails with a complete env file: " + (ok.stdout + ok.stderr).strip()[:300])
+
+if failures:
+    for f in failures:
+        print(f"FAIL: {f}", file=sys.stderr)
+    print("FAIL")
+    sys.exit(1)
+print("PASS")
+PY
