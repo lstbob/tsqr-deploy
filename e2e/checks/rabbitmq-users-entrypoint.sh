@@ -315,13 +315,15 @@ if defs is not None:
         q = [x for x in queues if x.get("name") == names[0]]
         if len(q) != 1 or q[0].get("durable") is not True or q[0].get("vhost") != "/":
             fail(f"{u}: the durable queue {names[0]} is not declared: {q}")
-        elif (q[0].get("arguments") or {}).get("x-dead-letter-exchange") != names[1]:
-            fail(f"{u}: the queue {names[0]} does not have the dead-letter exchange {names[1]} as argument")
+        elif (q[0].get("arguments") or {}) != {"x-queue-type": "quorum", "x-delivery-limit": 5, "x-dead-letter-exchange": names[1]}:
+            fail(f"{u}: the queue {names[0]} has the arguments {q[0].get('arguments')}, expected quorum, delivery limit 5 and dead-letter exchange {names[1]}")
         if len(mine_x) != 1 or mine_x[0].get("durable") is not True or mine_x[0].get("vhost") != "/":
             fail(f"{u}: the durable dead-letter exchange {names[1]} is not declared: {mine_x}")
         d = [x for x in queues if x.get("name") == names[2]]
         if len(d) != 1 or d[0].get("durable") is not True or d[0].get("vhost") != "/":
             fail(f"{u}: the durable dead-letter queue {names[2]} is not declared: {d}")
+        elif (d[0].get("arguments") or {}) != {"x-queue-type": "quorum"}:
+            fail(f"{u}: the dead-letter queue {names[2]} has the arguments {d[0].get('arguments')}, expected only x-queue-type quorum")
         for key in row["consumes"]:
             if not any(b.get("source") == X and b.get("destination") == names[0] and b.get("destination_type") == "queue"
                        and b.get("routing_key") == key and b.get("vhost") == "/" for b in bindings):

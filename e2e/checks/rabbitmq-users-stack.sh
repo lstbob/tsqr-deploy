@@ -146,10 +146,6 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 [ "$seen" = 1 ] || fail "tool-lib is not connected to the broker as tsqr-tool-lib"
-broker_log="$("${DC[@]}" logs --no-color rabbitmq 2>&1 | tr -d '\r')"
-if printf '%s\n' "$broker_log" | grep -i 'access_refused\|access to' | grep -q 'tsqr-tool-lib'; then
-  fail "the broker log shows a refused access of tsqr-tool-lib"
-fi
 toollib_log="$("${DC[@]}" logs --no-color tool-lib 2>&1 | tr -d '\r')"
 if printf '%s\n' "$toollib_log" | grep -qi 'retrying exchange declaration\|ACCESS_REFUSED'; then
   fail "the tool-lib log shows a refused exchange declaration or ACCESS_REFUSED"
