@@ -12,7 +12,7 @@ be treated as compromised.
 |---|---|---|---|
 | JWT signing key (HMAC, retired) | `tsqr-gateway` `appsettings.json`, `tsqr-tool-lib` `appsettings.json`, `docker-compose.yml` | Replaced by RS256: `JWT_PRIVATE_KEY_FILE` (a file secret, autheo only) and `JWT_PUBLIC_KEY_BASE64` (all verifiers) | The old HMAC key is no longer used. The old value `ThisIsASecretKeyForTsqrIdentity_...` (and the compose `dev-key-not-for-production-use-32chars!`) are burned and must not be reused. |
 | Postgres credentials | `docker-compose.yml`, `tsqr-tool-lib` `appsettings.json` | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `TOOL_LIB_CONNECTION` env (`.env`) | Set a strong DB password in `.env`. Each service connects with its own least-privilege role and password (`<SERVICE>_DB_PASSWORD`); rotate the DB role's password if the old `postgres/postgres` was ever used on a real instance. |
-| RabbitMQ credentials | none (new) | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` env (`.env`) | The broker is not reachable from outside the Docker network except the management UI on `127.0.0.1:15672`. Compose stops when `RABBITMQ_PASSWORD` is empty. The password applies when the `rabbitmqdata` volume is first created. Rotate it by changing `.env` and deleting the volume, or run `rabbitmqctl change_password`. |
+| RabbitMQ credentials | none (new) | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` (management admin only) and one user per service: `tsqr-tool-lib`, `tsqr-autheo`, `tsqr-identity` with `RABBITMQ_TOOL_LIB_PASSWORD`, `RABBITMQ_AUTHEO_PASSWORD`, `RABBITMQ_IDENTITY_PASSWORD` (`.env`) | The broker is not reachable from outside the Docker network except the management UI on `127.0.0.1:15672`. Each service user has no tags, topic permissions that limit the routing keys it may publish (only identity publishes `UserEmailChanged`), and permissions limited to its own queues. Compose stops when a password is empty. Rotate a service password by changing `.env` and restarting `rabbitmq`; the entrypoint sets it again. |
 
 Autheo holds the only private key. Every other service validates with the public
 key and accepts only the `kid` values listed in `JWT_PUBLIC_KEYS` (or the single
@@ -122,7 +122,7 @@ URLs. No service runs with `Development`. A new service sets `Production`.
 ## Secrets that are still environment variables
 
 The database passwords (inside the connection strings), `GATEWAY_SERVICE_CREDENTIAL`, `IDENTITY_SERVICE_CREDENTIAL` and
-`RABBITMQ_PASSWORD` are still environment variables. The services read them as
+`RABBITMQ_PASSWORD`, `RABBITMQ_TOOL_LIB_PASSWORD`, `RABBITMQ_AUTHEO_PASSWORD` and `RABBITMQ_IDENTITY_PASSWORD` are still environment variables. The services read them as
 configuration values. A compose secret with `environment:` does not work on a
 read-only service, and a file secret needs file support in the service.
 
@@ -147,3 +147,9 @@ The volume `pgbackups` holds a full copy of the sensitive guest, donor and membe
   drop one side of the dependency to resolve.
 - nginx terminates plain HTTP; TLS is expected to be terminated by an upstream
   ingress. Add HSTS there.
+
+## Remaining RabbitMQ risk: exchange-to-exchange bindings
+
+A service user may declare its own `<user>.integration-events.dlx` exchange, which the consumer needs. With write permission on `tsqr.integration-events`, it can bind that exchange to `tsqr.integration-events` and publish to it. RabbitMQ checks topic permissions only on the exchange that receives the publish, so this path skips the routing key limit.
+
+Follow-up: split publish and consume credentials in `tsqr-common`, so that a consumer needs no configure permission on exchanges.
