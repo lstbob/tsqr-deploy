@@ -193,6 +193,8 @@ if not r["marker_seen"]:
     fail("success: the ready marker was never written")
 if r.get("hung"):
     fail("success: the entrypoint did not exit after TERM")
+if r["rc"] != 0:
+    fail(f"success: expected exit 0 after TERM, got {r['rc']}")
 if "server-start rabbitmq-server" not in r["server_log"]:
     fail("success: docker-entrypoint.sh was not started with rabbitmq-server")
 if "server-term" not in r["server_log"]:
