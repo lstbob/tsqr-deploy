@@ -326,6 +326,8 @@ services:
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
       Jwt__KeyId: ${JWT_KEY_ID}
       ASPNETCORE_ENVIRONMENT: Production
+    volumes:
+      - supportattachments:/var/lib/tsqr-support/attachments
     healthcheck: *dotnet-healthcheck
     networks:
       - backend
@@ -496,6 +498,7 @@ volumes:
   pgdata:
   pgbackups:
   rabbitmqdata:
+  supportattachments:
 
 networks:
   edge: {}
