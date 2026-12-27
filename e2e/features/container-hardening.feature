@@ -38,7 +38,7 @@ Feature: Hardened containers in the compose stack
   Scenario: The identity service has a writable avatars folder
     Given the compose file docker-compose.yml
     When I read the settings of the service identity
-    Then the service identity mounts a tmpfs at "/app/avatars"
+    Then the service identity mounts the named volume "identity-avatars" at "/app/avatars"
 
   @unit @REQ-10
   Scenario: The hardening check passes on the compose files of the repository
