@@ -17,7 +17,7 @@ else
 fi
 
 BASE_URL="${TSQR_BASE_URL:-http://localhost:5000}"
-DIR=/var/lib/postgresql/data
+DIR=/var/lib/postgresql
 failures=()
 fail() { failures+=("$1"); }
 finish() {

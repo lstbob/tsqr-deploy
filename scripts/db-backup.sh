@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BACKUP_DIR="${BACKUP_DIR:-/var/lib/postgresql/data}"
+BACKUP_DIR="${BACKUP_DIR:-/var/lib/postgresql}"
 BACKUP_INTERVAL_SECONDS="${BACKUP_INTERVAL_SECONDS:-86400}"
 BACKUP_RETENTION_COUNT="${BACKUP_RETENTION_COUNT:-7}"
 
