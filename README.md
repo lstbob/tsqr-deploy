@@ -295,6 +295,8 @@ The .NET health checks use a bash TCP probe to `/api/health`. The images do not 
 
 **Caution:** The identity avatars are on a tmpfs at `/app/avatars`. A container restart deletes them. Persistent avatar storage is a follow-up.
 
+The service `support` has one persistent volume, `supportattachments`, at `/var/lib/tsqr-support/attachments`. See [Backup and restore](#backup-and-restore).
+
 To make sure a user is not root, run `docker compose exec <service> id -u`.
 
 Three checks test the hardening:
@@ -345,6 +347,12 @@ docker compose down -v    # stop + delete database data AND the backups
 The service `backup` runs `pg_dump -Fc` for every database (except `postgres` and the templates) when it starts, and then every `BACKUP_INTERVAL_SECONDS`. Each run writes a folder named with the UTC time (for example `20261212T180000Z`) on the volume `pgbackups`. After a complete run, the job deletes the oldest folders until `BACKUP_RETENTION_COUNT` remain. If a dump fails, the job keeps no partial folder and deletes no older set. The health check of `backup` fails when the last success is older than twice the interval.
 
 The volume `pgbackups` is on the same host and disk as `pgdata`. Copy a set off the host, because a host failure loses both.
+
+The service `support` keeps its ticket attachments on the volume `supportattachments` at `/var/lib/tsqr-support/attachments`. The backup job does not include `supportattachments`: it dumps only the databases, and a database restore does not bring back attachment files. Database rows can then refer to missing files, so copy the volume off the host yourself until a backup of it is added. The image of `tsqr-support` must create that folder owned by UID 1654, or the service cannot write to it.
+
+**Caution:** `docker compose down -v` deletes the volume `supportattachments` with the attachments in it, together with `pgdata` and `pgbackups`.
+
+To check that the volume keeps its files, write a file in the folder with `docker compose exec support sh -c 'echo test > /var/lib/tsqr-support/attachments/check.txt'`, run `docker compose up -d --force-recreate support`, and read the file with `docker compose exec support cat /var/lib/tsqr-support/attachments/check.txt`.
 
 List the sets:
 
