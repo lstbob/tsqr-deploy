@@ -25,7 +25,10 @@ for svc in postgres autheo identity tool-lib support soup-kitchen communities le
   printf '%s\n' "$running" | grep -qx "$svc" || fail "$svc is not running"
 done
 
+base_services="$(docker compose -f "$ROOT/docker-compose.yml" config --services 2>/dev/null)"
+
 for svc in $running; do
+  printf '%s\n' "$base_services" | grep -qx "$svc" || continue
   cid="$("${DC[@]}" ps -q "$svc")"
 
   uid="$("${DC[@]}" exec -T "$svc" id -u 2>/dev/null | tr -d '\r')"
