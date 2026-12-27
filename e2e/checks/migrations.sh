@@ -104,7 +104,7 @@ def _():
     check(N, len(csproj) == 1, "migrate/ does not hold exactly one .csproj")
     if csproj:
         text = read("migrate/" + csproj[0]) or ""
-        check(N, re.search(r"<TargetFramework>\s*net10\.0\s*</TargetFramework>", text), "the project does not target net10.0")
+        check(N, re.search(r"<TargetFramework>\s*net11\.0\s*</TargetFramework>", text), "the project does not target net11.0")
         check(N, re.search(r'<PackageReference\s+Include="dbup-postgresql"', text, re.I), "the project does not reference dbup-postgresql")
     df = read("migrate/Dockerfile")
     check(N, df is not None, "migrate/Dockerfile is missing")
