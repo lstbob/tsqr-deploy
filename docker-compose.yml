@@ -261,7 +261,8 @@ services:
     <<: *dotnet
     tmpfs:
       - /tmp:size=64m
-      - "/app/avatars:uid=1654,gid=1654,size=64m"
+    volumes:
+      - identity-avatars:/app/avatars
     build:
       context: ../tsqr-identity
       dockerfile: Dockerfile
@@ -480,6 +481,7 @@ volumes:
   pgdata:
   pgbackups:
   rabbitmqdata:
+  identity-avatars:
 
 networks:
   edge: {}

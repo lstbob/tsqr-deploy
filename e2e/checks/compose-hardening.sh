@@ -70,7 +70,19 @@ def has_path(value, path):
     return any(e == path or e.startswith(path + ":") for e in entries(value))
 
 
-def check_service(path, name, svc):
+def volume_entry(value, target):
+    for v in value if isinstance(value, list) else []:
+        if isinstance(v, dict):
+            if v.get("target") == target:
+                return v.get("type", "volume"), str(v.get("source") or "")
+        else:
+            parts = str(v).split(":")
+            if len(parts) > 1 and parts[1] == target:
+                return "volume", parts[0]
+    return None
+
+
+def check_service(path, name, svc, declared):
     def fail(message):
         failures.append(f"{path}: {name}: {message}")
 
@@ -102,15 +114,26 @@ def check_service(path, name, svc):
             fail("health check uses curl or wget")
     if name in DOTNET and test is None:
         fail("health check is missing")
-    if name == "identity" and not has_path(svc.get("tmpfs"), "/app/avatars"):
-        fail("no writable /app/avatars")
+    if name == "identity":
+        if has_path(svc.get("tmpfs"), "/app/avatars"):
+            fail("/app/avatars is a tmpfs")
+        mount = volume_entry(svc.get("volumes"), "/app/avatars")
+        if mount is None:
+            fail("no persistent /app/avatars")
+        else:
+            kind, source = mount
+            if kind != "volume" or not source or source[0] in "./~":
+                fail("no persistent /app/avatars: it is not a named volume")
+            elif source not in declared:
+                fail(f"no persistent /app/avatars: volume {source} is not declared")
 
 
 files = sys.argv[1:]
 base = load(files[0])
 if base is not None:
+    declared = base.get("volumes") if isinstance(base.get("volumes"), dict) else {}
     for name, svc in (base.get("services") or {}).items():
-        check_service(files[0], name, svc or {})
+        check_service(files[0], name, svc or {}, declared)
 
 for path in files[1:]:
     doc = load(path)
