@@ -51,7 +51,7 @@ To upgrade an existing broker, first run a `tool-lib` image with `TSQR.Common.Me
 | User | Password variable | May publish | Receives |
 |---|---|---|---|
 | `tsqr-tool-lib` | `RABBITMQ_TOOL_LIB_PASSWORD` | routing keys that start with `tool-library.` | nothing |
-| `tsqr-autheo` | `RABBITMQ_AUTHEO_PASSWORD` | `AccountConfirmed`, `UserEmailChangeRejected` | `UserEmailChanged`, `UserNameChanged`, `UserRegistered` |
+| `tsqr-autheo` | `RABBITMQ_AUTHEO_PASSWORD` | `AccountConfirmed`, `UserEmailChangeRejected` | `MemberJoinedCommunity`, `MemberLeftCommunity`, `UserEmailChanged`, `UserNameChanged`, `UserRegistered` |
 | `tsqr-identity` | `RABBITMQ_IDENTITY_PASSWORD` | `UserEmailChanged`, `UserNameChanged`, `UserRegistered` | `AccountConfirmed`, `UserEmailChangeRejected` |
 
 `RABBITMQ_USER` is the administrator for the management UI only, and no service uses it. A service sets `RabbitMq:Consumer:ServiceName` to its user name.
