@@ -4,6 +4,9 @@
 Usage:
   amqp_probe.py publish --user U --exchange X --key K [--key K2 ...]
   amqp_probe.py get --user U --queue Q
+  amqp_probe.py declare-exchange --user U --exchange X
+  amqp_probe.py bind-exchange --user U --source S --exchange DESTINATION
+  amqp_probe.py delete-exchange --user U --exchange X
 
 The password is read from AMQP_PASSWORD. The transport is the command in AMQP_TUNNEL
 (its stdin and stdout carry the AMQP bytes), or a TCP connection to AMQP_HOST:AMQP_PORT.
@@ -184,17 +187,53 @@ def get(t, ch, queue):
             raise Refused(code)
 
 
+EMPTY_TABLE = struct.pack(">I", 0)
+
+
+def exchange_method(t, ch, mth, ok_mth, args):
+    open_channel(t, ch, False)
+    t.send(method(ch, 40, mth, args))
+    while True:
+        channel, c, m, a = read_method(t)
+        if (c, m) == (40, ok_mth):
+            return "ACCEPTED"
+        if (c, m) == (20, 40):
+            code, _ = parse_close(a)
+            t.send(method(channel, 20, 41))
+            return f"REFUSED {code}"
+        if (c, m) == (10, 50):
+            code, _ = parse_close(a)
+            t.send(method(0, 10, 51))
+            raise Refused(code)
+
+
+def declare_exchange(t, ch, exchange):
+    args = struct.pack(">H", 0) + shortstr(exchange) + shortstr("topic") + b"\x02" + EMPTY_TABLE
+    return exchange_method(t, ch, 10, 11, args)
+
+
+def bind_exchange(t, ch, source, destination):
+    args = struct.pack(">H", 0) + shortstr(destination) + shortstr(source) + shortstr("#") + b"\x00" + EMPTY_TABLE
+    return exchange_method(t, ch, 30, 31, args)
+
+
+def delete_exchange(t, ch, exchange):
+    args = struct.pack(">H", 0) + shortstr(exchange) + b"\x00"
+    return exchange_method(t, ch, 20, 21, args)
+
+
 def on_alarm(signum, frame_):
     raise TimeoutError("probe timed out")
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("action", choices=["publish", "get"])
+    ap.add_argument("action", choices=["publish", "get", "declare-exchange", "bind-exchange", "delete-exchange"])
     ap.add_argument("--user", required=True)
     ap.add_argument("--exchange")
     ap.add_argument("--key", action="append", default=[])
     ap.add_argument("--queue")
+    ap.add_argument("--source")
     a = ap.parse_args()
     signal.signal(signal.SIGALRM, on_alarm)
     signal.alarm(45)
@@ -204,8 +243,14 @@ def main():
         if a.action == "publish":
             for i, key in enumerate(a.key, start=1):
                 print(publish(t, i, a.exchange, key), flush=True)
-        else:
+        elif a.action == "get":
             print(get(t, 1, a.queue), flush=True)
+        elif a.action == "declare-exchange":
+            print(declare_exchange(t, 1, a.exchange), flush=True)
+        elif a.action == "bind-exchange":
+            print(bind_exchange(t, 1, a.source, a.exchange), flush=True)
+        else:
+            print(delete_exchange(t, 1, a.exchange), flush=True)
         try:
             t.send(method(0, 10, 50, struct.pack(">H", 200) + shortstr("bye") + struct.pack(">HH", 0, 0)))
         except Exception:

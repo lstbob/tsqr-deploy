@@ -100,10 +100,10 @@ def parse_users():
         if not s or s.startswith("#"):
             continue
         parts = s.split()
-        if len(parts) != 4:
-            fail(f"REQ-1: users.conf line does not have four fields: {s}")
+        if len(parts) != 5:
+            fail(f"REQ-2: users.conf line does not have five fields (user, variable, write, read, consumes): {s}")
             continue
-        table[parts[0]] = {"var": parts[1], "write": parts[2], "read": parts[3]}
+        table[parts[0]] = {"var": parts[1], "write": parts[2], "read": parts[3], "consumes": parts[4]}
     return table
 
 
@@ -127,6 +127,15 @@ for u, row in table.items():
     for key in ["UserEmailChangedX", "xUserEmailChanged", "#", "*", ""]:
         if re.search(w, key):
             fail(f"REQ-9: {u} may publish look-alike key '{key}'")
+
+# Consumed routing keys (REQ-2, REQ-3)
+for u, row in table.items():
+    c = row["consumes"]
+    if u == "tsqr-tool-lib":
+        if c != "-":
+            fail(f"REQ-3: tsqr-tool-lib consumes '{c}', expected '-'")
+    elif c == "-" or not re.fullmatch(r"[A-Za-z][A-Za-z0-9.\-]*(,[A-Za-z][A-Za-z0-9.\-]*)*", c):
+        fail(f"REQ-2: {u} has no comma-separated consumed routing keys: '{c}'")
 
 # Service users and password variables (REQ-1)
 for u in USERS:
@@ -214,19 +223,48 @@ for u in USERS:
     if vals.get(("env1", v)) == vals.get(("env2", v)):
         fail(f"REQ-19: the two env files have the same value for {v}")
 
+# The services declare nothing (REQ-15)
+for svc_name in ("tool-lib", "autheo", "identity"):
+    env = env_of(services.get(svc_name) or {})
+    if env.get("RabbitMq__DeclareTopology", "").lower() != "false":
+        fail(f"REQ-15: {svc_name} RabbitMq__DeclareTopology is '{env.get('RabbitMq__DeclareTopology')}', expected false")
+
 # Docs (REQ-20)
 for rel in ["README.md", "SECURITY.md"]:
     text = read(rel)
     for token in USERS + list(VARS.values()):
         if token not in text:
             fail(f"REQ-20: {rel} does not name {token}")
-security = read("SECURITY.md")
-if not (re.search(r"binding", security, re.I) and re.search(r"exchange", security, re.I)
-        and re.search(r"residual|remaining|risk", security, re.I)):
-    fail("REQ-20: SECURITY.md does not describe the exchange binding risk")
+
+# The README describes the topology and the upgrade step (REQ-17)
 readme = read("README.md")
-if not re.search(r"upgrad", readme, re.I) or not re.search(r"publish", readme, re.I) or not re.search(r"\bread", readme, re.I):
-    fail("REQ-20: README.md does not describe publish and read permissions and the upgrade step")
+m = re.search(r"^#{1,4} RabbitMQ users.*?(?=^#{1,4} |\Z)", readme, re.M | re.S)
+section = m.group(0) if m else ""
+if not section:
+    fail("REQ-17: README.md has no 'RabbitMQ users' section")
+if not (re.search(r"broker\s+declares|declared by the broker|broker-declared", section, re.I)
+        and "tsqr.integration-events" in section and re.search(r"dead-letter|\.dlq", section, re.I)
+        and re.search(r"passive", section, re.I)):
+    fail("REQ-17: README.md does not describe that the broker declares the topology and the services declare passively")
+if not (r"^$" in section and r"^tsqr\.integration-events$" in section):
+    fail("REQ-17: README.md does not describe the configure and write permissions of a service user")
+paragraphs = re.split(r"\n\s*\n", readme)
+if not any("rabbitmqdata" in p and re.search(r"recreate|remove|delete", p, re.I) and re.search(r"upgrad|existing", p, re.I)
+           for p in paragraphs):
+    fail("REQ-17: README.md does not describe the upgrade step for an existing rabbitmqdata volume")
+
+# The security document no longer lists the binding risk as open (REQ-18)
+security = read("SECURITY.md")
+if re.search(r"^#+ .*Remaining RabbitMQ risk", security, re.M | re.I):
+    fail("REQ-18: SECURITY.md still has the section 'Remaining RabbitMQ risk'")
+if re.search(r"can still bypass|see 'Remaining RabbitMQ risk'", security, re.I):
+    fail("REQ-18: SECURITY.md still says a service user can bypass the routing key limit")
+
+# The feature file is in the feature folder (REQ-19)
+if not os.path.isfile(os.path.join(root, "e2e/features/rabbitmq-users.feature")):
+    fail("REQ-19: e2e/features/rabbitmq-users.feature does not exist")
+if os.path.exists(os.path.join(root, "e2e/features/e2e/features/rabbitmq-users.feature")):
+    fail("REQ-19: e2e/features/e2e/features/rabbitmq-users.feature still exists")
 
 
 # Compose stops when a service password is missing (REQ-6)
