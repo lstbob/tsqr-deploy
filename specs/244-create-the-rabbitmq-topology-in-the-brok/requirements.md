@@ -1,0 +1,21 @@
+# Requirements
+
+- REQ-1 (event): When the service rabbitmq starts, the deploy stack shall declare the durable topic exchange tsqr.integration-events in the virtual host '/' as the broker administrator.
+- REQ-2 (event): When the service rabbitmq starts, the deploy stack shall declare for each service user that has routing keys in the consumes field of rabbitmq/users.conf its durable queue <user>.integration-events with the dead-letter exchange <user>.integration-events.dlx, the dead-letter exchange, the durable dead-letter queue <user>.integration-events.dlq, the bindings of the queue to tsqr.integration-events for each consumed routing key, and the binding of the dead-letter queue to the dead-letter exchange.
+- REQ-3 (unwanted): If a service user has no consumed routing keys in rabbitmq/users.conf, then the deploy stack shall declare no queue, no dead-letter exchange and no dead-letter queue for that user.
+- REQ-4 (ubiquitous): The deploy stack shall give each service user the configure permission ^$ in the virtual host '/'.
+- REQ-5 (ubiquitous): The deploy stack shall give each service user the write permission ^tsqr\.integration-events$ in the virtual host '/'.
+- REQ-6 (ubiquitous): The deploy stack shall give each service user a read permission in the virtual host '/' that matches only its own queue <user>.integration-events and its own dead-letter queue <user>.integration-events.dlq.
+- REQ-7 (unwanted): If a service user declares an exchange, then the deploy stack shall refuse the declaration with ACCESS_REFUSED.
+- REQ-8 (unwanted): If a service user binds an exchange to another exchange, then the deploy stack shall refuse the binding with ACCESS_REFUSED.
+- REQ-9 (unwanted): If a service user deletes the exchange tsqr.integration-events, then the deploy stack shall refuse the deletion with ACCESS_REFUSED.
+- REQ-10 (unwanted): If a service user publishes to its own dead-letter exchange, then the deploy stack shall refuse the message with ACCESS_REFUSED.
+- REQ-11 (event): When tsqr-tool-lib publishes a routing key that starts with tool-library. to tsqr.integration-events, the deploy stack shall confirm the message.
+- REQ-12 (unwanted): If a service user publishes to tsqr.integration-events with a routing key outside its topic write pattern, then the deploy stack shall refuse the message with ACCESS_REFUSED.
+- REQ-13 (event): When a service user reads from its own queue or its own dead-letter queue, the deploy stack shall accept the read.
+- REQ-14 (unwanted): If a service user reads from the queue or the dead-letter queue of another service, then the deploy stack shall refuse the read with ACCESS_REFUSED.
+- REQ-15 (ubiquitous): The deploy stack shall set RabbitMq__DeclareTopology to false for tool-lib, autheo and identity in docker-compose.yml.
+- REQ-16 (unwanted): If declaring the topology fails, then the deploy stack shall stop the broker, write no ready marker and exit the rabbitmq container with a non-zero status.
+- REQ-17 (ubiquitous): The deploy stack shall describe the broker-declared topology, the service user permissions and the upgrade step for existing broker volumes in README.md.
+- REQ-18 (ubiquitous): The deploy stack shall not list the exchange-to-exchange binding as an open risk in SECURITY.md.
+- REQ-19 (ubiquitous): The deploy stack shall keep the feature file for the RabbitMQ service users at e2e/features/rabbitmq-users.feature and not at e2e/features/e2e/features/rabbitmq-users.feature.

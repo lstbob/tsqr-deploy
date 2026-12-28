@@ -67,41 +67,77 @@ publish_expect() {
 
 X=tsqr.integration-events
 
-# REQ-10 and REQ-11
+probe_last() { probe "$@" | tail -n 1; }
+
+expect_refused() {
+  local what="$1" got="$2"
+  [ "$got" = "REFUSED 403" ] || fail "$what: expected REFUSED 403 (ACCESS_REFUSED), got '$got'"
+}
+
+# A service user cannot declare an exchange
+for row in "tsqr-tool-lib tsqr-tool-lib.integration-events" "tsqr-autheo tsqr-autheo.integration-events.dlx" "tsqr-identity tsqr-identity.integration-events.dlx"; do
+  set -- $row
+  expect_refused "$1 declaring the exchange $2" "$(probe_last "$1" declare-exchange --exchange "$2")"
+done
+
+# A service user cannot bind an exchange
+for u in tsqr-autheo tsqr-identity; do
+  expect_refused "$u binding $u.integration-events.dlx to $X" "$(probe_last "$u" bind-exchange --source "$u.integration-events.dlx" --exchange "$X")"
+done
+
+# A service user cannot delete the integration exchange
+for u in tsqr-tool-lib tsqr-autheo tsqr-identity; do
+  expect_refused "$u deleting $X" "$(probe_last "$u" delete-exchange --exchange "$X")"
+done
+
+# A service user cannot publish to its dead-letter exchange
+for u in tsqr-autheo tsqr-identity; do
+  expect_refused "$u publishing to $u.integration-events.dlx" "$(probe_last "$u" publish --exchange "$u.integration-events.dlx" --key UserEmailChanged)"
+done
+
+# The Tool Library reminders still reach the broker
+got="$(probe tsqr-tool-lib publish --exchange "$X" --key tool-library.pickup-due-reminder --key tool-library.return-reminder)"
+[ "$got" = "$(printf 'ACCEPTED\nACCEPTED')" ] || fail "tsqr-tool-lib publishing both reminders: expected two ACCEPTED, got '$got'"
+
+# A service cannot publish the events of another service
 publish_expect tsqr-autheo UserEmailChanged "$X" REFUSED
 publish_expect tsqr-tool-lib UserEmailChanged "$X" REFUSED
 publish_expect tsqr-tool-lib AccountConfirmed "$X" REFUSED
 publish_expect tsqr-identity AccountConfirmed "$X" REFUSED
 publish_expect tsqr-autheo tool-library.return-reminder "$X" REFUSED
 
-# REQ-12
-publish_expect tsqr-tool-lib tool-library.pickup-due-reminder "$X" ACCEPTED
-publish_expect tsqr-tool-lib tool-library.return-reminder "$X" ACCEPTED
+# A service user can publish the events it owns
 publish_expect tsqr-identity UserEmailChanged "$X" ACCEPTED
 publish_expect tsqr-autheo AccountConfirmed "$X" ACCEPTED
 
-# REQ-14
-got="$(probe tsqr-tool-lib get --queue tsqr-autheo.integration-events | tail -n 1)"
-[ "$got" = "REFUSED 403" ] || fail "tsqr-tool-lib reading tsqr-autheo.integration-events: expected REFUSED 403, got '$got'"
-
-# REQ-15
+# A service user cannot publish to another exchange
 publish_expect tsqr-tool-lib UserEmailChanged amq.topic REFUSED
 
-# REQ-2, REQ-3, REQ-9, REQ-16
+# A service user can read its own queues
+for u in tsqr-autheo tsqr-identity; do
+  for q in "$u.integration-events" "$u.integration-events.dlq"; do
+    got="$(probe_last "$u" get --queue "$q")"
+    [ "$got" = "ACCEPTED" ] || fail "$u reading $q: expected ACCEPTED, got '$got'"
+  done
+done
+
+# A service user cannot read the queues of another service
+expect_refused "tsqr-tool-lib reading tsqr-autheo.integration-events" "$(probe_last tsqr-tool-lib get --queue tsqr-autheo.integration-events)"
+expect_refused "tsqr-tool-lib reading tsqr-autheo.integration-events.dlq" "$(probe_last tsqr-tool-lib get --queue tsqr-autheo.integration-events.dlq)"
+expect_refused "tsqr-autheo reading tsqr-identity.integration-events.dlq" "$(probe_last tsqr-autheo get --queue tsqr-identity.integration-events.dlq)"
+
 users_out="$("${DC[@]}" exec -T rabbitmq rabbitmqctl -q list_users 2>/dev/null | tr -d '\r')"
 for u in tsqr-tool-lib tsqr-autheo tsqr-identity; do
-  line="$(printf '%s\n' "$users_out" | awk -F'\t' -v u="$u" '$1 == u { print $2 }')"
   if [ -z "$(printf '%s\n' "$users_out" | awk -F'\t' -v u="$u" '$1 == u')" ]; then
     fail "the broker has no user $u"
-  elif [ "$line" != "[]" ]; then
-    fail "user $u has tags: $line"
   fi
+  line="$(printf '%s\n' "$users_out" | awk -F'\t' -v u="$u" '$1 == u { print $2 }')"
+  [ "$line" = "[]" ] || fail "user $u has tags: $line"
   tp="$("${DC[@]}" exec -T rabbitmq rabbitmqctl -q list_user_topic_permissions "$u" 2>/dev/null | tr -d '\r')"
   printf '%s\n' "$tp" | awk -F'\t' '$2 == "tsqr.integration-events" { found=1 } END { exit !found }' \
     || fail "user $u has no topic permission on tsqr.integration-events"
 done
 
-# REQ-17
 admin="$("${DC[@]}" exec -T rabbitmq printenv RABBITMQ_DEFAULT_USER 2>/dev/null | tr -d '\r\n')"
 seen=0
 for _ in $(seq 1 30); do
@@ -110,6 +146,10 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 [ "$seen" = 1 ] || fail "tool-lib is not connected to the broker as tsqr-tool-lib"
+toollib_log="$("${DC[@]}" logs --no-color tool-lib 2>&1 | tr -d '\r')"
+if printf '%s\n' "$toollib_log" | grep -qi 'retrying exchange declaration\|ACCESS_REFUSED'; then
+  fail "the tool-lib log shows a refused exchange declaration or ACCESS_REFUSED"
+fi
 if [ -n "$admin" ] && printf '%s\n' "$conns" | cut -f1 | grep -qxF -- "$admin"; then
   fail "a service is connected to the broker as the admin user $admin"
 fi

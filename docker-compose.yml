@@ -214,6 +214,7 @@ services:
       RabbitMq__Host: rabbitmq
       RabbitMq__User: tsqr-tool-lib
       RabbitMq__Password: ${RABBITMQ_TOOL_LIB_PASSWORD:?Set RABBITMQ_TOOL_LIB_PASSWORD in .env}
+      RabbitMq__DeclareTopology: "false"
       Jwt__Audience: tsqr-tool-lib
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
@@ -249,6 +250,7 @@ services:
       RabbitMq__Host: rabbitmq
       RabbitMq__User: tsqr-autheo
       RabbitMq__Password: ${RABBITMQ_AUTHEO_PASSWORD:?Set RABBITMQ_AUTHEO_PASSWORD in .env}
+      RabbitMq__DeclareTopology: "false"
       # The private key is a file secret that only autheo mounts. Verifiers get the public key.
       Jwt__Audience: tsqr-autheo
       Jwt__UserAudience: tsqr-gateway
@@ -293,6 +295,7 @@ services:
       RabbitMq__Host: rabbitmq
       RabbitMq__User: tsqr-identity
       RabbitMq__Password: ${RABBITMQ_IDENTITY_PASSWORD:?Set RABBITMQ_IDENTITY_PASSWORD in .env}
+      RabbitMq__DeclareTopology: "false"
       Jwt__Audience: tsqr-identity
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
