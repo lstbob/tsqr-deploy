@@ -37,6 +37,7 @@ services:
   identity:
     container_name: !reset null
     environment:
+      RateLimiting__Register__PermitLimit: "1000"
       Email__SmtpHost: mail
       Email__SmtpPort: "1025"
       Email__SmtpUseSsl: "false"
