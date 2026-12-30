@@ -458,7 +458,7 @@ Key environment variables (set in `.env`):
 | `JWT_PUBLIC_KEY_BASE64` | Base64-encoded SPKI PEM RSA public key — every verifier |
 | `JWT_KEY_ID` | Active RS256 key id emitted as the JWT `kid` header; must match across services |
 | `JWT_PUBLIC_KEYS` | Optional `kid=base64Pem` ring for rotation; verifiers accept every listed key. Empty uses the single key above. See `SECURITY.md`. |
-| `GATEWAY_SERVICE_CREDENTIAL` / `IDENTITY_SERVICE_CREDENTIAL` | Credential of each service that calls autheo's internal endpoints: the gateway for the token exchange, identity for the email change. Both are required, and the values must differ |
+| `GATEWAY_SERVICE_CREDENTIAL` | Credential of the gateway for the token exchange, autheo's internal endpoint. Required |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USE_SSL` | SMTP server for the emails of autheo and identity. Without `SMTP_HOST` no email is sent. Default port `587` with STARTTLS |
 | `SMTP_USERNAME` / `SMTP_PASSWORD` | Sign-in for the SMTP server. The password is a secret |
 | `EMAIL_FROM_ADDRESS` / `EMAIL_FROM_NAME` | Sender of the emails. Use an address on a domain that you own, with the SPF and DKIM records of the provider |
