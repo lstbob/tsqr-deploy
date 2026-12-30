@@ -31,11 +31,12 @@ import yaml
 root, work = sys.argv[1], sys.argv[2]
 failures = []
 
-USERS = ["tsqr-tool-lib", "tsqr-autheo", "tsqr-identity"]
+USERS = ["tsqr-tool-lib", "tsqr-autheo", "tsqr-identity", "tsqr-communities"]
 VARS = {
     "tsqr-tool-lib": "RABBITMQ_TOOL_LIB_PASSWORD",
     "tsqr-autheo": "RABBITMQ_AUTHEO_PASSWORD",
     "tsqr-identity": "RABBITMQ_IDENTITY_PASSWORD",
+    "tsqr-communities": "RABBITMQ_COMMUNITIES_PASSWORD",
 }
 OWNERS = {
     "UserEmailChanged": "tsqr-identity",
@@ -45,6 +46,8 @@ OWNERS = {
     "UserEmailChangeRejected": "tsqr-autheo",
     "tool-library.pickup-due-reminder": "tsqr-tool-lib",
     "tool-library.return-reminder": "tsqr-tool-lib",
+    "MemberJoinedCommunity": "tsqr-communities",
+    "MemberLeftCommunity": "tsqr-communities",
 }
 
 
@@ -125,8 +128,18 @@ for u, row in table.items():
     if "{" in w or "}" in w:
         fail(f"REQ-9: write pattern of {u} contains a curly brace: {w}")
     for key in ["UserEmailChangedX", "xUserEmailChanged", "#", "*", ""]:
+        if u == "tsqr-communities":
+            continue
         if re.search(w, key):
             fail(f"REQ-9: {u} may publish look-alike key '{key}'")
+
+comm = table.get("tsqr-communities")
+if comm:
+    if comm["write"] != r"^(MemberJoinedCommunity|MemberLeftCommunity)$":
+        fail(f"REQ-2: tsqr-communities write pattern is {comm['write']}")
+    for key in ["MemberJoinedCommunityX", "xMemberLeftCommunity", "MemberJoinedCommunity.x", "#", "*", "", "UserEmailChanged", "AccountConfirmed", "tool-library.return-reminder"]:
+        if re.search(comm["write"], key):
+            fail(f"REQ-2: tsqr-communities may publish look-alike key '{key}'")
 
 # Scenario: The user list names the events that the Tool Library consumes
 tool_lib = table.get("tsqr-tool-lib") or {}
@@ -144,7 +157,10 @@ if tool_lib:
 # Consumed routing keys (REQ-2, REQ-3)
 for u, row in table.items():
     c = row["consumes"]
-    if c == "-" or not re.fullmatch(r"[A-Za-z][A-Za-z0-9.\-]*(,[A-Za-z][A-Za-z0-9.\-]*)*", c):
+    if u == "tsqr-communities":
+        if c != "-":
+            fail(f"REQ-1: {u} consumes '{c}', expected '-'")
+    elif c == "-" or not re.fullmatch(r"[A-Za-z][A-Za-z0-9.\-]*(,[A-Za-z][A-Za-z0-9.\-]*)*", c):
         fail(f"REQ-2: {u} has no comma-separated consumed routing keys: '{c}'")
 
 # Scenario: The README names the events that the Tool Library receives
@@ -174,7 +190,7 @@ compose = load("docker-compose.yml")
 services = compose.get("services") or {}
 
 # Each service connects with its own user (REQ-7, REQ-8)
-for svc_name, user in [("tool-lib", "tsqr-tool-lib"), ("autheo", "tsqr-autheo"), ("identity", "tsqr-identity")]:
+for svc_name, user in [("tool-lib", "tsqr-tool-lib"), ("autheo", "tsqr-autheo"), ("identity", "tsqr-identity"), ("communities", "tsqr-communities")]:
     env = env_of(services.get(svc_name) or {})
     if env.get("RabbitMq__User") != user:
         fail(f"REQ-7: {svc_name} RabbitMq__User is '{env.get('RabbitMq__User')}', expected {user}")
@@ -183,6 +199,9 @@ for svc_name, user in [("tool-lib", "tsqr-tool-lib"), ("autheo", "tsqr-autheo"),
         fail(f"REQ-7: {svc_name} RabbitMq__Password does not come from {var}")
     if env.get("RabbitMq__Host") != "rabbitmq":
         fail(f"REQ-7: {svc_name} RabbitMq__Host is not rabbitmq")
+dep = ((services.get("communities") or {}).get("depends_on") or {})
+if not isinstance(dep, dict) or (dep.get("rabbitmq") or {}).get("condition") != "service_healthy":
+    fail("REQ-10: communities does not depend on rabbitmq with condition service_healthy")
 for svc_name, body in services.items():
     if svc_name == "rabbitmq":
         continue
@@ -252,7 +271,7 @@ for u in USERS:
         fail(f"REQ-19: the two env files have the same value for {v}")
 
 # The services declare nothing (REQ-15)
-for svc_name in ("tool-lib", "autheo", "identity"):
+for svc_name in ("tool-lib", "autheo", "identity", "communities"):
     env = env_of(services.get(svc_name) or {})
     if env.get("RabbitMq__DeclareTopology", "").lower() != "false":
         fail(f"REQ-15: {svc_name} RabbitMq__DeclareTopology is '{env.get('RabbitMq__DeclareTopology')}', expected false")
@@ -262,7 +281,13 @@ for rel in ["README.md", "SECURITY.md"]:
     text = read(rel)
     for token in USERS + list(VARS.values()):
         if token not in text:
-            fail(f"REQ-20: {rel} does not name {token}")
+            fail(f"REQ-14: {rel} does not name {token}")
+
+readme_text = read("README.md")
+for token in ["MemberJoinedCommunity", "MemberLeftCommunity"]:
+    rows = [l for l in readme_text.splitlines() if "tsqr-communities" in l and token in l]
+    if not rows:
+        fail(f"REQ-14: README.md has no line for tsqr-communities that lists {token}")
 
 # The README describes the topology and the upgrade step (REQ-17)
 readme = read("README.md")

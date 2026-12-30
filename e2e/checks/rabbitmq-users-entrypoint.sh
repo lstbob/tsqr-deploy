@@ -55,11 +55,13 @@ PASSWORDS = {
     "tsqr-tool-lib": "pw-tool-lib-Zx81",
     "tsqr-autheo": "pw-autheo-Qd44",
     "tsqr-identity": "pw-identity-Lm07",
+    "tsqr-communities": "pw-communities-Hk52",
 }
 VAR = {
     "tsqr-tool-lib": "RABBITMQ_TOOL_LIB_PASSWORD",
     "tsqr-autheo": "RABBITMQ_AUTHEO_PASSWORD",
     "tsqr-identity": "RABBITMQ_IDENTITY_PASSWORD",
+    "tsqr-communities": "RABBITMQ_COMMUNITIES_PASSWORD",
 }
 
 SERVER = """#!/usr/bin/env bash
@@ -219,6 +221,10 @@ if r["server_pid"] and alive(r["server_pid"]):
 if not any(c["cmd"] == "await_startup" for c in calls):
     fail("success: the entrypoint does not run rabbitmqctl await_startup")
 
+if "tsqr-communities" not in table:
+    fail("tsqr-communities: users.conf has no line for the user")
+elif table["tsqr-communities"]["consumes"]:
+    fail("tsqr-communities: users.conf lists consumed routing keys")
 for u in table:
     pw = PASSWORDS[u]
     mine = [c for c in calls if c["rest"][:1] == [u]]
@@ -245,7 +251,7 @@ for u in table:
         pats = c["rest"][1:]
         if len(pats) != 3:
             fail(f"{u}: set_permissions does not give three patterns: {pats}")
-        denied = [x for x in ["tsqr-autheo", "tsqr-tool-lib", "tsqr-identity"] if x != u]
+        denied = [x for x in ["tsqr-autheo", "tsqr-tool-lib", "tsqr-identity", "tsqr-communities"] if x != u]
         denied_other = [f"{d}.integration-events{sfx}" for d in denied for sfx in ("", ".dlx", ".dlq")]
         extra = ["amq.topic", "amq.direct", "", "tsqr.integration-eventsX", "xtsqr.integration-events",
                  f"{u}.integration-events.other", f"{u}Xintegration-events", "tsqr-integration-events"]
@@ -341,6 +347,12 @@ if defs is not None:
         if not any(b.get("source") == names[1] and b.get("destination") == names[2] and b.get("destination_type") == "queue"
                    and b.get("vhost") == "/" for b in bindings):
             fail(f"{u}: the dead-letter queue {names[2]} is not bound to {names[1]}")
+    cq = [q.get("name") for q in queues if str(q.get("name", "")).startswith("tsqr-communities")]
+    cx = [e.get("name") for e in exchanges if str(e.get("name", "")).startswith("tsqr-communities")]
+    cb = [b for b in bindings if "tsqr-communities" in str(b.get("source")) + str(b.get("destination"))]
+    if cq or cx or cb:
+        fail(f"tsqr-communities: the definitions declare queues {cq}, exchanges {cx} or bindings {cb}")
+
     # Scenario: The entrypoint declares the queue, the dead-letter exchange and the dead-letter queue
     tl_q = "tsqr-tool-lib.integration-events"
     tl_x = "tsqr-tool-lib.integration-events.dlx"

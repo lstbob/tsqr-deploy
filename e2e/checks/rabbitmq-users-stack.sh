@@ -37,6 +37,7 @@ declare -A PASSWORD_VAR=(
   [tsqr-tool-lib]=RABBITMQ_TOOL_LIB_PASSWORD
   [tsqr-autheo]=RABBITMQ_AUTHEO_PASSWORD
   [tsqr-identity]=RABBITMQ_IDENTITY_PASSWORD
+  [tsqr-communities]=RABBITMQ_COMMUNITIES_PASSWORD
 )
 declare -A PASSWORD
 for u in "${!PASSWORD_VAR[@]}"; do
@@ -75,7 +76,7 @@ expect_refused() {
 }
 
 # A service user cannot declare an exchange
-for row in "tsqr-tool-lib tsqr-tool-lib.integration-events" "tsqr-autheo tsqr-autheo.integration-events.dlx" "tsqr-identity tsqr-identity.integration-events.dlx"; do
+for row in "tsqr-tool-lib tsqr-tool-lib.integration-events" "tsqr-autheo tsqr-autheo.integration-events.dlx" "tsqr-identity tsqr-identity.integration-events.dlx" "tsqr-communities tsqr-communities.integration-events.dlx"; do
   set -- $row
   expect_refused "$1 declaring the exchange $2" "$(probe_last "$1" declare-exchange --exchange "$2")"
 done
@@ -86,7 +87,7 @@ for u in tsqr-autheo tsqr-identity; do
 done
 
 # A service user cannot delete the integration exchange
-for u in tsqr-tool-lib tsqr-autheo tsqr-identity; do
+for u in tsqr-tool-lib tsqr-autheo tsqr-identity tsqr-communities; do
   expect_refused "$u deleting $X" "$(probe_last "$u" delete-exchange --exchange "$X")"
 done
 
@@ -113,6 +114,19 @@ publish_expect tsqr-tool-lib UserNameChanged "$X" REFUSED
 # A service user can publish the events it owns
 publish_expect tsqr-identity UserEmailChanged "$X" ACCEPTED
 publish_expect tsqr-autheo AccountConfirmed "$X" ACCEPTED
+
+# Communities publishes only the two member events
+publish_expect tsqr-communities MemberJoinedCommunity "$X" ACCEPTED
+publish_expect tsqr-communities MemberLeftCommunity "$X" ACCEPTED
+for k in UserEmailChanged AccountConfirmed tool-library.return-reminder MemberJoinedCommunityX; do
+  publish_expect tsqr-communities "$k" "$X" REFUSED
+done
+for u in tsqr-autheo tsqr-identity tsqr-tool-lib; do
+  for k in MemberJoinedCommunity MemberLeftCommunity; do
+    publish_expect "$u" "$k" "$X" REFUSED
+  done
+done
+expect_refused "tsqr-communities reading tsqr-autheo.integration-events" "$(probe_last tsqr-communities get --queue tsqr-autheo.integration-events)"
 
 # A service user cannot publish to another exchange
 publish_expect tsqr-tool-lib UserEmailChanged amq.topic REFUSED
@@ -149,7 +163,7 @@ tl_keys="$(printf '%s\n' "$bindings_out" | awk -F'\t' -v x="$X" '$1 == x && $2 =
   || fail "tsqr-tool-lib.integration-events is bound to $X with the routing keys '$tl_keys', expected UserNameChanged,UserRegistered"
 
 users_out="$("${DC[@]}" exec -T rabbitmq rabbitmqctl -q list_users 2>/dev/null | tr -d '\r')"
-for u in tsqr-tool-lib tsqr-autheo tsqr-identity; do
+for u in tsqr-tool-lib tsqr-autheo tsqr-identity tsqr-communities; do
   if [ -z "$(printf '%s\n' "$users_out" | awk -F'\t' -v u="$u" '$1 == u')" ]; then
     fail "the broker has no user $u"
   fi
@@ -159,6 +173,17 @@ for u in tsqr-tool-lib tsqr-autheo tsqr-identity; do
   printf '%s\n' "$tp" | awk -F'\t' '$2 == "tsqr.integration-events" { found=1 } END { exit !found }' \
     || fail "user $u has no topic permission on tsqr.integration-events"
 done
+
+cq="$("${DC[@]}" exec -T rabbitmq rabbitmqctl -q list_queues name 2>/dev/null | tr -d '\r' | grep -c '^tsqr-communities')"
+[ "$cq" = 0 ] || fail "the broker has a queue for tsqr-communities"
+
+ccid="$("${DC[@]}" ps -q communities 2>/dev/null)"
+if [ -z "$ccid" ]; then
+  fail "communities has no container"
+else
+  chealth="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$ccid" 2>/dev/null)"
+  [ "$chealth" = "healthy" ] || fail "communities health is '${chealth:-none}'"
+fi
 
 # The stack starts with the current Tool Library
 admin="$("${DC[@]}" exec -T rabbitmq printenv RABBITMQ_DEFAULT_USER 2>/dev/null | tr -d '\r\n')"
