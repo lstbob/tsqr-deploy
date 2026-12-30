@@ -50,7 +50,7 @@ To upgrade an existing broker, first run a `tool-lib` image with `TSQR.Common.Me
 
 | User | Password variable | May publish | Receives |
 |---|---|---|---|
-| `tsqr-tool-lib` | `RABBITMQ_TOOL_LIB_PASSWORD` | routing keys that start with `tool-library.` | nothing |
+| `tsqr-tool-lib` | `RABBITMQ_TOOL_LIB_PASSWORD` | routing keys that start with `tool-library.` | `UserNameChanged`, `UserRegistered` |
 | `tsqr-autheo` | `RABBITMQ_AUTHEO_PASSWORD` | `AccountConfirmed`, `UserEmailChangeRejected` | `MemberJoinedCommunity`, `MemberLeftCommunity`, `UserEmailChanged`, `UserNameChanged`, `UserRegistered` |
 | `tsqr-identity` | `RABBITMQ_IDENTITY_PASSWORD` | `UserEmailChanged`, `UserNameChanged`, `UserRegistered` | `AccountConfirmed`, `UserEmailChangeRejected` |
 
@@ -370,12 +370,6 @@ The service `backup` runs `pg_dump -Fc` for every database (except `postgres` an
 
 The volume `pgbackups` is on the same host and disk as `pgdata`. Copy a set off the host, because a host failure loses both.
 
-The service `support` keeps its ticket attachments on the volume `supportattachments` at `/var/lib/tsqr-support/attachments`. The backup job does not include `supportattachments`: it dumps only the databases, and a database restore does not bring back attachment files. Database rows can then refer to missing files, so copy the volume off the host yourself until a backup of it is added. The image of `tsqr-support` must create that folder owned by UID 1654, or the service cannot write to it.
-
-**Caution:** `docker compose down -v` deletes the volume `supportattachments` with the attachments in it, together with `pgdata` and `pgbackups`.
-
-To check that the volume keeps its files, write a file in the folder with `docker compose exec support sh -c 'echo test > /var/lib/tsqr-support/attachments/check.txt'`, run `docker compose up -d --force-recreate support`, and read the file with `docker compose exec support cat /var/lib/tsqr-support/attachments/check.txt`.
-
 List the sets:
 
 ```bash
@@ -414,6 +408,14 @@ PostgreSQL 19 cannot read a `pgdata` volume that an older major version created.
 2. Copy the set off the host.
 3. Update the checkout.
 4. Do the steps in [Restore into an empty stack](#restore-into-an-empty-stack) with the set `<stamp>`.
+
+### Support attachments
+
+The service `support` keeps its ticket attachments on the volume `supportattachments` at `/var/lib/tsqr-support/attachments`. The backup job does not include `supportattachments`: it dumps only the databases, and a database restore does not bring back attachment files. Database rows can then refer to missing files, so copy the volume off the host yourself until a backup of it is added. The image of `tsqr-support` must create that folder owned by UID 1654, or the service cannot write to it.
+
+**Caution:** `docker compose down -v` deletes the volume `supportattachments` with the attachments in it, together with `pgdata` and `pgbackups`.
+
+To check that the volume keeps its files, write a file in the folder with `docker compose exec support sh -c 'echo test > /var/lib/tsqr-support/attachments/check.txt'`, run `docker compose up -d --force-recreate support`, and read the file with `docker compose exec support cat /var/lib/tsqr-support/attachments/check.txt`.
 
 ### Restore test
 
