@@ -118,6 +118,12 @@ of the reusable workflows in this repository:
   optionally builds/pushes a Docker image.
 - `ci.yml` — validates this repository's Docker Compose configuration. The job `migrations` starts Postgres on a new volume, runs the `migrate` service twice with `scripts/migrate-twice.sh`, and fails if a run exits non-zero, if the second run applies a script, or if a script fails when it runs again.
 
+- `release-tag.yml` — tags the merge commit with `v<version>` when a branch
+  `release/<version>` or `hotfix/<version>` merges into `main`. It waits two
+  minutes for the tag of bishop first. It does not change an existing tag, and
+  it fails if the tag is on a different commit. The caller is
+  `.github/workflows/tag-release.yml` in each repository.
+
 Images are built on pull requests and pushed to GHCR only on pushes to each
 repository's default branch for services that opt in with `push-image: true`.
 
