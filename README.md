@@ -38,21 +38,22 @@ Docker Compose orchestration for the full TSQR microservice architecture.
 | `backup` | PostgreSQL 19 client tools | — | — | Writes a `pg_dump -Fc` dump of every database to the `pgbackups` volume on a schedule. See [Backup and restore](#backup-and-restore) |
 | `rabbitmq` | RabbitMQ 4.4 (management) | 15672 (loopback) | 5672, 15672 | Message broker for integration events. AMQP is reachable only as `rabbitmq:5672` on the `data` network; the management UI is at `http://localhost:15672` on the host only for local development |
 
-Services that use RabbitMQ must declare `rabbitmq: condition: service_healthy` under `depends_on`. After an update, add `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `RABBITMQ_TOOL_LIB_PASSWORD`, `RABBITMQ_AUTHEO_PASSWORD` and `RABBITMQ_IDENTITY_PASSWORD` to your `.env`; compose stops without them.
+Services that use RabbitMQ must declare `rabbitmq: condition: service_healthy` under `depends_on`. After an update, add `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `RABBITMQ_TOOL_LIB_PASSWORD`, `RABBITMQ_AUTHEO_PASSWORD`, `RABBITMQ_IDENTITY_PASSWORD` and `RABBITMQ_COMMUNITIES_PASSWORD` to your `.env`; compose stops without them.
 
 #### RabbitMQ users
 
-Each service connects with its own user. `rabbitmq/entrypoint.sh` declares the topology and sets these users from `rabbitmq/users.conf` on every broker start, and `rabbitmq` reports healthy only after that. The broker declares the durable topic exchange `tsqr.integration-events` and, for each user with consumed routing keys in `users.conf`, its queue `<user>.integration-events`, the dead-letter exchange `<user>.integration-events.dlx`, the dead-letter queue `<user>.integration-events.dlq` and the bindings. A user without a consumer (`-`) gets none of them. The services declare passively: `RabbitMq__DeclareTopology` is `false` for `tool-lib`, `autheo` and `identity`.
+Each service connects with its own user. `rabbitmq/entrypoint.sh` declares the topology and sets these users from `rabbitmq/users.conf` on every broker start, and `rabbitmq` reports healthy only after that. The broker declares the durable topic exchange `tsqr.integration-events` and, for each user with consumed routing keys in `users.conf`, its queue `<user>.integration-events`, the dead-letter exchange `<user>.integration-events.dlx`, the dead-letter queue `<user>.integration-events.dlq` and the bindings. A user without a consumer (`-`) gets none of them. The services declare passively: `RabbitMq__DeclareTopology` is `false` for `tool-lib`, `autheo`, `identity` and `communities`.
 
 A user has no tags. Its configure permission is `^$`, so it cannot declare, bind or delete an exchange. Its write permission is `^tsqr\.integration-events$`, and it can publish only the routing keys below. It can read only its own queue and dead-letter queue.
 
-To upgrade an existing broker, first run a `tool-lib` image with `TSQR.Common.Messaging.RabbitMq` 1.2.0 or later, because an older version still tries to declare the exchange. Keep the volume `rabbitmqdata`: the next start of `rabbitmq` adds what is missing and sets the new permissions. The entrypoint does not change or remove an existing queue or binding, and it does not report a queue with different arguments. Look at the queues with `docker compose exec rabbitmq rabbitmqctl list_queues name type arguments messages`. If a queue `<user>.integration-events` is not a quorum queue, delete it after its messages are handled, and restart `rabbitmq`.
+To upgrade an existing broker, first run a `tool-lib` image with `TSQR.Common.Messaging.RabbitMq` 1.2.0 or later, because an older version still tries to declare the exchange. Add `RABBITMQ_COMMUNITIES_PASSWORD` to an existing `.env` first, because compose stops without it. Keep the volume `rabbitmqdata`: the next start of `rabbitmq` adds what is missing and sets the new permissions. The entrypoint does not change or remove an existing queue or binding, and it does not report a queue with different arguments. Look at the queues with `docker compose exec rabbitmq rabbitmqctl list_queues name type arguments messages`. If a queue `<user>.integration-events` is not a quorum queue, delete it after its messages are handled, and restart `rabbitmq`.
 
 | User | Password variable | May publish | Receives |
 |---|---|---|---|
 | `tsqr-tool-lib` | `RABBITMQ_TOOL_LIB_PASSWORD` | routing keys that start with `tool-library.` | nothing |
 | `tsqr-autheo` | `RABBITMQ_AUTHEO_PASSWORD` | `AccountConfirmed`, `UserEmailChangeRejected` | `MemberJoinedCommunity`, `MemberLeftCommunity`, `UserEmailChanged`, `UserNameChanged`, `UserRegistered` |
 | `tsqr-identity` | `RABBITMQ_IDENTITY_PASSWORD` | `UserEmailChanged`, `UserNameChanged`, `UserRegistered` | `AccountConfirmed`, `UserEmailChangeRejected` |
+| `tsqr-communities` | `RABBITMQ_COMMUNITIES_PASSWORD` | `MemberJoinedCommunity`, `MemberLeftCommunity` | nothing |
 
 `RABBITMQ_USER` is the administrator for the management UI only, and no service uses it. A service sets `RabbitMq:Consumer:ServiceName` to its user name.
 
@@ -374,7 +375,7 @@ The service `support` keeps its ticket attachments on the volume `supportattachm
 
 **Caution:** `docker compose down -v` deletes the volume `supportattachments` with the attachments in it, together with `pgdata` and `pgbackups`.
 
-To check that the volume keeps its files, write a file in the folder with `docker compose exec support sh -c 'echo test > /var/lib/tsqr-support/attachments/check.txt'`, run `docker compose up -d --force-recreate support`, and read the file with `docker compose exec support cat /var/lib/tsqr-support/attachments/check.txt`.
+To check that the volume keeps its files, write a file in the folder with `docker compose exec support sh -c 'echo test > /var/lib/tsqr-support/attachments/check.txt'`, remove the container with `docker compose rm -sf support`, start the stack again with `./up.sh`, and read the file with `docker compose exec support cat /var/lib/tsqr-support/attachments/check.txt`.
 
 List the sets:
 
