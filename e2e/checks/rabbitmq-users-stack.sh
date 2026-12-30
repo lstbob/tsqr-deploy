@@ -107,6 +107,10 @@ publish_expect tsqr-tool-lib AccountConfirmed "$X" REFUSED
 publish_expect tsqr-identity AccountConfirmed "$X" REFUSED
 publish_expect tsqr-autheo tool-library.return-reminder "$X" REFUSED
 
+# The Tool Library still cannot publish the user events
+publish_expect tsqr-tool-lib UserRegistered "$X" REFUSED
+publish_expect tsqr-tool-lib UserNameChanged "$X" REFUSED
+
 # A service user can publish the events it owns
 publish_expect tsqr-identity UserEmailChanged "$X" ACCEPTED
 publish_expect tsqr-autheo AccountConfirmed "$X" ACCEPTED
@@ -127,8 +131,8 @@ expect_refused "tsqr-communities reading tsqr-autheo.integration-events" "$(prob
 # A service user cannot publish to another exchange
 publish_expect tsqr-tool-lib UserEmailChanged amq.topic REFUSED
 
-# A service user can read its own queues
-for u in tsqr-autheo tsqr-identity; do
+# The Tool Library can read its own queues
+for u in tsqr-tool-lib tsqr-autheo tsqr-identity; do
   for q in "$u.integration-events" "$u.integration-events.dlq"; do
     got="$(probe_last "$u" get --queue "$q")"
     [ "$got" = "ACCEPTED" ] || fail "$u reading $q: expected ACCEPTED, got '$got'"
@@ -139,6 +143,24 @@ done
 expect_refused "tsqr-tool-lib reading tsqr-autheo.integration-events" "$(probe_last tsqr-tool-lib get --queue tsqr-autheo.integration-events)"
 expect_refused "tsqr-tool-lib reading tsqr-autheo.integration-events.dlq" "$(probe_last tsqr-tool-lib get --queue tsqr-autheo.integration-events.dlq)"
 expect_refused "tsqr-autheo reading tsqr-identity.integration-events.dlq" "$(probe_last tsqr-autheo get --queue tsqr-identity.integration-events.dlq)"
+
+# Other services cannot read the queues of the Tool Library
+for u in tsqr-autheo tsqr-identity; do
+  for q in tsqr-tool-lib.integration-events tsqr-tool-lib.integration-events.dlq; do
+    expect_refused "$u reading $q" "$(probe_last "$u" get --queue "$q")"
+  done
+done
+
+# The running broker has the queue and its bindings
+queues_out="$("${DC[@]}" exec -T rabbitmq rabbitmqctl -q list_queues name type 2>/dev/null | tr -d '\r')"
+printf '%s\n' "$queues_out" | awk -F'\t' '$1 == "tsqr-tool-lib.integration-events" && $2 == "quorum" { found=1 } END { exit !found }' \
+  || fail "tsqr-tool-lib.integration-events is not a quorum queue"
+printf '%s\n' "$queues_out" | awk -F'\t' '$1 == "tsqr-tool-lib.integration-events.dlq" { found=1 } END { exit !found }' \
+  || fail "tsqr-tool-lib.integration-events.dlq does not exist"
+bindings_out="$("${DC[@]}" exec -T rabbitmq rabbitmqctl -q list_bindings source_name destination_name destination_kind routing_key 2>/dev/null | tr -d '\r')"
+tl_keys="$(printf '%s\n' "$bindings_out" | awk -F'\t' -v x="$X" '$1 == x && $2 == "tsqr-tool-lib.integration-events" && $3 == "queue" { print $4 }' | sort | paste -sd, -)"
+[ "$tl_keys" = "UserNameChanged,UserRegistered" ] \
+  || fail "tsqr-tool-lib.integration-events is bound to $X with the routing keys '$tl_keys', expected UserNameChanged,UserRegistered"
 
 users_out="$("${DC[@]}" exec -T rabbitmq rabbitmqctl -q list_users 2>/dev/null | tr -d '\r')"
 for u in tsqr-tool-lib tsqr-autheo tsqr-identity tsqr-communities; do
@@ -163,6 +185,7 @@ else
   [ "$chealth" = "healthy" ] || fail "communities health is '${chealth:-none}'"
 fi
 
+# The stack starts with the current Tool Library
 admin="$("${DC[@]}" exec -T rabbitmq printenv RABBITMQ_DEFAULT_USER 2>/dev/null | tr -d '\r\n')"
 seen=0
 for _ in $(seq 1 30); do

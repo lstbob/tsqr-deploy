@@ -141,14 +141,45 @@ if comm:
         if re.search(comm["write"], key):
             fail(f"REQ-2: tsqr-communities may publish look-alike key '{key}'")
 
+# Scenario: The user list names the events that the Tool Library consumes
+tool_lib = table.get("tsqr-tool-lib") or {}
+if sorted(tool_lib.get("consumes", "").split(",")) != ["UserNameChanged", "UserRegistered"]:
+    fail(f"#280: tsqr-tool-lib consumes '{tool_lib.get('consumes')}', expected UserNameChanged,UserRegistered")
+if tool_lib:
+    tl_write = tool_lib["write"]
+    for key in ["tool-library.pickup-due-reminder", "tool-library.return-reminder"]:
+        if not re.search(tl_write, key):
+            fail(f"#280: the write pattern of tsqr-tool-lib does not allow '{key}'")
+    for key in ["UserRegistered", "UserNameChanged", "xtool-library.reminder", "tool-libraryX"]:
+        if re.search(tl_write, key):
+            fail(f"#280: the write pattern of tsqr-tool-lib allows '{key}', only tool-library. keys are allowed")
+
 # Consumed routing keys (REQ-2, REQ-3)
 for u, row in table.items():
     c = row["consumes"]
-    if u in ("tsqr-tool-lib", "tsqr-communities"):
+    if u == "tsqr-communities":
         if c != "-":
             fail(f"REQ-1: {u} consumes '{c}', expected '-'")
     elif c == "-" or not re.fullmatch(r"[A-Za-z][A-Za-z0-9.\-]*(,[A-Za-z][A-Za-z0-9.\-]*)*", c):
         fail(f"REQ-2: {u} has no comma-separated consumed routing keys: '{c}'")
+
+# Scenario: The README names the events that the Tool Library receives
+tool_readme = read("README.md")
+m = re.search(r"^#{1,4} RabbitMQ users.*?(?=^#{1,4} |\Z)", tool_readme, re.M | re.S)
+rabbit_section = m.group(0) if m else ""
+tl_row = None
+for line in rabbit_section.splitlines():
+    if line.startswith("|"):
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if cells and cells[0] == "`tsqr-tool-lib`":
+            tl_row = cells
+if tl_row is None:
+    fail("#280: the 'RabbitMQ users' table of README.md has no row for tsqr-tool-lib")
+else:
+    received = tl_row[-1]
+    for event in ["UserNameChanged", "UserRegistered"]:
+        if f"`{event}`" not in received:
+            fail(f"#280: README.md does not list {event} as received by tsqr-tool-lib: '{received}'")
 
 # Service users and password variables (REQ-1)
 for u in USERS:
