@@ -45,6 +45,12 @@ for line in open(USERS_FILE, encoding="utf-8"):
         if len(p) != 5:
             fail(f"users.conf line does not have five fields: {s}")
 
+for u in ("tsqr-tool-lib", "tsqr-autheo", "tsqr-identity"):
+    if u not in table or not table[u]["consumes"]:
+        fail(f"users.conf: {u} has no consumed routing keys")
+if sorted(table.get("tsqr-tool-lib", {}).get("consumes", [])) != ["UserNameChanged", "UserRegistered"]:
+    fail(f"users.conf: tsqr-tool-lib consumes {table.get('tsqr-tool-lib', {}).get('consumes')}, expected UserNameChanged and UserRegistered")
+
 PASSWORDS = {
     "tsqr-tool-lib": "pw-tool-lib-Zx81",
     "tsqr-autheo": "pw-autheo-Qd44",
@@ -335,13 +341,36 @@ if defs is not None:
         if not any(b.get("source") == names[1] and b.get("destination") == names[2] and b.get("destination_type") == "queue"
                    and b.get("vhost") == "/" for b in bindings):
             fail(f"{u}: the dead-letter queue {names[2]} is not bound to {names[1]}")
-    if not any(table[u]["consumes"] for u in table):
-        fail("users.conf lists no consumed routing keys")
-    elif not table.get("tsqr-tool-lib") or table["tsqr-tool-lib"]["consumes"]:
-        fail("users.conf: tsqr-tool-lib must have no consumed routing keys")
-    for u in ("tsqr-autheo", "tsqr-identity"):
-        if u in table and not table[u]["consumes"]:
-            fail(f"users.conf: {u} has no consumed routing keys")
+    # Scenario: The entrypoint declares the queue, the dead-letter exchange and the dead-letter queue
+    tl_q = "tsqr-tool-lib.integration-events"
+    tl_x = "tsqr-tool-lib.integration-events.dlx"
+    tl_d = "tsqr-tool-lib.integration-events.dlq"
+    tl_queue = [x for x in queues if x.get("name") == tl_q]
+    if len(tl_queue) != 1 or tl_queue[0].get("durable") is not True or tl_queue[0].get("vhost") != "/":
+        fail(f"tsqr-tool-lib: the durable queue {tl_q} is not declared: {tl_queue}")
+    elif (tl_queue[0].get("arguments") or {}) != {"x-queue-type": "quorum", "x-delivery-limit": 5, "x-dead-letter-exchange": tl_x}:
+        fail(f"tsqr-tool-lib: the queue {tl_q} has the arguments {tl_queue[0].get('arguments')}, expected quorum, delivery limit 5 and dead-letter exchange {tl_x}")
+    if not any(e.get("name") == tl_x and e.get("durable") is True and e.get("vhost") == "/" for e in exchanges):
+        fail(f"tsqr-tool-lib: the durable dead-letter exchange {tl_x} is not declared")
+    tl_dlq = [x for x in queues if x.get("name") == tl_d]
+    if len(tl_dlq) != 1 or tl_dlq[0].get("durable") is not True or tl_dlq[0].get("vhost") != "/":
+        fail(f"tsqr-tool-lib: the durable dead-letter queue {tl_d} is not declared: {tl_dlq}")
+    elif (tl_dlq[0].get("arguments") or {}) != {"x-queue-type": "quorum"}:
+        fail(f"tsqr-tool-lib: the dead-letter queue {tl_d} has the arguments {tl_dlq[0].get('arguments')}, expected only x-queue-type quorum")
+    if not any(b.get("source") == tl_x and b.get("destination") == tl_d and b.get("destination_type") == "queue"
+               and b.get("vhost") == "/" for b in bindings):
+        fail(f"tsqr-tool-lib: the dead-letter queue {tl_d} is not bound to {tl_x}")
+
+    # Scenario: The queue is bound only to the consumed events
+    tl_keys = sorted(b.get("routing_key") for b in bindings if b.get("source") == X and b.get("destination") == tl_q
+                     and b.get("destination_type") == "queue" and b.get("vhost") == "/")
+    if tl_keys != ["UserNameChanged", "UserRegistered"]:
+        fail(f"tsqr-tool-lib: {tl_q} is bound to {X} with the routing keys {tl_keys}, expected UserNameChanged and UserRegistered")
+    tl_other = [b for b in bindings if tl_q in (b.get("source"), b.get("destination"))
+                and not (b.get("source") == X and b.get("destination_type") == "queue"
+                         and b.get("routing_key") in ("UserNameChanged", "UserRegistered"))]
+    if tl_other:
+        fail(f"tsqr-tool-lib: {tl_q} has bindings other than the two consumed events: {tl_other}")
 
 # Scenario: A provisioning failure stops the broker
 r = run(fail_on="import_definitions", mode="failure")
