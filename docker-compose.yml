@@ -256,13 +256,12 @@ services:
       Jwt__Audience: tsqr-autheo
       Jwt__UserAudience: tsqr-gateway
       Jwt__ServiceAudiences: tsqr-autheo;tsqr-tool-lib;tsqr-support;tsqr-identity;tsqr-soup-kitchen;tsqr-communities;tsqr-learning
-      Jwt__ExchangeSourceAudiences: tsqr-gateway;tsqr-identity
+      Jwt__ExchangeSourceAudiences: tsqr-gateway
       Jwt__PrivateKeyPath: /run/secrets/jwt_private_key
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
       Jwt__KeyId: ${JWT_KEY_ID}
       ServiceCredentials__Gateway: ${GATEWAY_SERVICE_CREDENTIAL:?Set GATEWAY_SERVICE_CREDENTIAL in .env}
-      ServiceCredentials__Identity: ${IDENTITY_SERVICE_CREDENTIAL:?Set IDENTITY_SERVICE_CREDENTIAL in .env}
       ToolLibrary__BaseUrl: http://tool-lib:8080
       Email__PasswordResetUrl: ${PUBLIC_UI_URL:-http://localhost:3000}/reset-password
       ASPNETCORE_ENVIRONMENT: Production
@@ -301,8 +300,6 @@ services:
       Jwt__PublicKeyBase64: ${JWT_PUBLIC_KEY_BASE64}
       Jwt__PublicKeys: ${JWT_PUBLIC_KEYS}
       Jwt__KeyId: ${JWT_KEY_ID}
-      Autheo__BaseUrl: http://autheo:8080
-      Autheo__ServiceCredential: ${IDENTITY_SERVICE_CREDENTIAL:?Set IDENTITY_SERVICE_CREDENTIAL in .env}
       Email__ConfirmationUrl: ${PUBLIC_UI_URL:-http://localhost:3000}/portal/profile/confirm-email
       ASPNETCORE_ENVIRONMENT: Production
     healthcheck: *dotnet-healthcheck
