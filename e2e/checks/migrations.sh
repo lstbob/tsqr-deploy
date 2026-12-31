@@ -214,6 +214,26 @@ def _():
         check(N, not re.search(r"\b(DROP|TRUNCATE|DELETE)\b", plain, re.I), f"{f} holds DROP, TRUNCATE or DELETE")
 
 
+N = "The script is new, named and additive"
+
+
+@scenario(N)
+def _():
+    f = "0002_member_names.sql"
+    text = read(f"migrations/tsqr_tool_library/{f}")
+    check(N, text is not None, f"migrations/tsqr_tool_library/{f} is missing")
+    check(N, NAME.match(f), f"{f} does not match NNNN_name.sql")
+    baseline = set((read("migrations/tsqr_tool_library/baseline.txt") or "").split("\n"))
+    check(N, f not in baseline, f"{f} is listed in baseline.txt")
+    if text is None:
+        return
+    for p in lint_sql(text):
+        failures.append(f"{N}: {f}: {p}")
+    plain = strip_sql(text)
+    check(N, re.search(r"\bCREATE\b", plain, re.I), f"{f} holds no CREATE")
+    check(N, not re.search(r"\b(DROP|TRUNCATE|DELETE)\b", plain, re.I), f"{f} holds DROP, TRUNCATE or DELETE")
+
+
 N = "CI applies the migrations to a real Postgres"
 
 
