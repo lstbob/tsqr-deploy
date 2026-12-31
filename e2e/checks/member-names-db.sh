@@ -64,6 +64,20 @@ delete from MemberNames where MemberId in (select Id from Members where Email li
 delete from MemberAccounts where MemberId in (select Id from Members where Email like '$PROBE-%');
 delete from Members where Email like '$PROBE-%';" >/dev/null 2>&1
 }
+for t in UserNames MemberNames processed_integration_events; do
+  case "$t" in
+    UserNames) own="UserId::text like 'aaaaaaaa-0000-0000-0000-0000000000%'" ;;
+    MemberNames) own="MemberId in (select Id from Members where Email like '$PROBE-%')" ;;
+    *) own="false" ;;
+  esac
+  [ "$(q "select to_regclass('public.$t') is not null")" = "t" ] || continue
+  n="$(q "select count(*) from $t where not ($own)")"
+  if [ "$n" != "0" ]; then
+    echo "FAIL: $t in $DB holds rows that this check did not create ($n). The check drops this table, so it stops." >&2
+    exit 1
+  fi
+done
+
 trap cleanup EXIT
 cleanup
 
